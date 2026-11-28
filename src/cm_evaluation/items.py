@@ -48,12 +48,34 @@ def load_item_file(path: str | Path) -> list[dict[str, Any]]:
     raise ValueError(f"Unrecognized items payload in {path}")
 
 
+def item_frame_budgets(item: dict[str, Any]) -> Optional[list[int]]:
+    """Budgets this item's ``image_paths`` were generated for (``frames.budgets``)."""
+    raw = item.get("frame_budgets")
+    if raw is None:
+        extra = item.get("context") or item.get("extra") or {}
+        raw = extra.get("frame_budgets") if isinstance(extra, dict) else None
+    if not raw:
+        return None
+    return [int(value) for value in raw]
+
+
+def matches_frame_budget(item: dict[str, Any], budget: Optional[int]) -> bool:
+    """Keep unbudgeted items; keep budgeted items only when ``budget`` is in the list."""
+    if budget is None:
+        return True
+    budgets = item_frame_budgets(item)
+    if not budgets:
+        return True
+    return int(budget) in budgets
+
+
 def iter_items(
     folder: str | Path | Sequence[str | Path],
     *,
     constructs: Optional[set[str]] = None,
     status: str = "ok",
     include_class4: bool = False,
+    frame_budget: Optional[int] = None,
     limit: Optional[int] = None,
 ) -> Iterator[dict[str, Any]]:
     from cm_evaluation.protocol import NAV_CONSTRUCTS
@@ -69,6 +91,8 @@ def iter_items(
                 if constructs and construct not in constructs:
                     continue
                 if not include_class4 and construct in NAV_CONSTRUCTS:
+                    continue
+                if not matches_frame_budget(item, frame_budget):
                     continue
                 yield item
                 yielded += 1

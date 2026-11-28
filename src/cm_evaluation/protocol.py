@@ -18,6 +18,7 @@ from cm_benchmark.evaluation.protocol import (
     SYSTEM_INSTRUCTION,
     wrap_item_for_eval,
 )
+from cm_benchmark.generation.schema import CONSTRUCT_CLASS
 
 MCQ_CONSTRUCTS = {
     "egocentric_encoding",
@@ -33,24 +34,29 @@ NAV_CONSTRUCTS = {
     "survey_based_route_planning",
 }
 
-CLASS_OF = {
-    "egocentric_encoding": 1,
-    "allocentric_encoding": 1,
-    "spatial_working_memory": 2,
-    "invisible_displacement": 2,
-    "spatial_updating": 3,
-    "perspective_taking": 3,
-    "route_knowledge": 4,
-    "survey_based_route_planning": 4,
-}
+CLASS_OF = dict(CONSTRUCT_CLASS)
+
+
+def item_extra(item: dict[str, Any]) -> dict[str, Any]:
+    extra = item.get("context") or item.get("extra") or {}
+    return extra if isinstance(extra, dict) else {}
+
+
+def is_free_action(item: dict[str, Any]) -> bool:
+    if item_extra(item).get("diagnostic_subset") == "free_action":
+        return True
+    construct = item.get("construct")
+    options = item.get("options") or {}
+    return construct in NAV_CONSTRUCTS and not options
 
 
 def is_mcq(item: dict[str, Any]) -> bool:
-    construct = item.get("construct")
-    options = item.get("options") or {}
-    if construct in NAV_CONSTRUCTS:
+    if item.get("options"):
+        return True
+    if is_free_action(item):
         return False
-    return bool(options) or construct in MCQ_CONSTRUCTS
+    construct = item.get("construct")
+    return construct in MCQ_CONSTRUCTS
 
 
 def format_user_text(item: dict[str, Any]) -> str:

@@ -1,14 +1,33 @@
-model_id: Qwen/Qwen3-VL-8B-Instruct
-# auto | float16 | bfloat16  (YAML cannot hold torch.float16)
-dtype: auto
-device_map: auto
-# Set to flash_attention_2 on a GPU that supports it (saves VRAM on multi-image).
-attn_implementation: null
-do_sample: false
-max_new_tokens_mcq: 16
-max_new_tokens_nav: 128
-max_new_tokens_smoke: 128
-# Qwen3-VL-8B-Instruct snapshot is ~17.5 GB; refuse download if free space is below this.
+default_provider: local
 min_free_gb: 25
-# Approximate VRAM for BF16 + multi-image overhead.
 approx_vram_gb: 20
+
+evaluation:
+  frame_selection: all
+  max_frames: null
+
+providers:
+  local:
+    backend: qwen3_vl
+    model_id: Qwen/Qwen3-VL-8B-Instruct
+    dtype: auto
+    device_map: auto
+    attn_implementation: null
+    do_sample: false
+    max_new_tokens_mcq: 16
+    max_new_tokens_nav: 128
+    max_new_tokens_smoke: 128
+
+  openai:
+    backend: openai
+    model_id: null
+    reasoning_effort: null
+    max_output_tokens_mcq: 1024
+    max_output_tokens_nav: 2048
+
+  anthropic:
+    backend: anthropic
+    model_id: null
+    thinking: null
+    max_tokens_mcq: 1024
+    max_tokens_nav: 2048

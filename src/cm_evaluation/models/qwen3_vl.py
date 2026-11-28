@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import time
 from pathlib import Path
 from typing import Any, Optional, Sequence
 
+from cm_evaluation.frames import labeled_frames, resolve_existing_images
+from cm_evaluation.models.base import GenerationResult
+
 _ML_IMPORT_ERROR = (
     "Qwen3-VL needs torch and transformers. Install torch for this machine "
-    "(CUDA wheel if you have a GPU), then: pip install -e ."
+    '(CUDA wheel if you have a GPU), then: pip install -e ".[local]"'
 )
 
 
@@ -35,15 +38,11 @@ def _resolve_dtype(dtype: Any) -> Any:
     return mapping[key]
 
 
-@dataclass
-class GenerationResult:
-    text: str
-    n_images: int
-    max_new_tokens: int
-
-
 class Qwen3VLRunner:
     """Load once, generate many. Hugging Face caches must already be pinned."""
+
+    provider = "local"
+    backend = "qwen3_vl"
 
     def __init__(
         self,
@@ -84,13 +83,10 @@ class Qwen3VLRunner:
         max_new_tokens: int,
         do_sample: bool = False,
     ) -> GenerationResult:
+        resolved = resolve_existing_images(image_paths)
         content: list[dict[str, Any]] = []
-        resolved: list[Path] = []
-        for raw in image_paths:
-            path = Path(raw).expanduser().resolve()
-            if not path.is_file():
-                raise FileNotFoundError(path)
-            resolved.append(path)
+        for caption, path in labeled_frames(resolved):
+            content.append({"type": "text", "text": caption})
             content.append({"type": "image", "image": str(path)})
         content.append({"type": "text", "text": question})
         messages = [
@@ -105,11 +101,13 @@ class Qwen3VLRunner:
             return_tensors="pt",
         )
         inputs = inputs.to(self.model.device)
+        started = time.perf_counter()
         generated_ids = self.model.generate(
             **inputs,
             max_new_tokens=max_new_tokens,
             do_sample=do_sample,
         )
+        latency = time.perf_counter() - started
         trimmed = [
             output[len(input_ids) :]
             for input_ids, output in zip(inputs.input_ids, generated_ids)
@@ -119,6 +117,16 @@ class Qwen3VLRunner:
             skip_special_tokens=True,
             clean_up_tokenization_spaces=False,
         )[0]
+        input_tokens = int(inputs.input_ids.shape[-1])
+        output_tokens = int(trimmed[0].shape[-1]) if trimmed else None
         return GenerationResult(
-            text=text, n_images=len(resolved), max_new_tokens=max_new_tokens
+            text=text,
+            n_images=len(resolved),
+            max_new_tokens=max_new_tokens,
+            model_id=self.model_id,
+            provider=self.provider,
+            backend=self.backend,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            latency_seconds=latency,
         )

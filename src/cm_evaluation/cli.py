@@ -14,6 +14,11 @@ import sys
 from pathlib import Path
 from typing import Optional, Sequence
 
+from cm_evaluation.config import (
+    model_slug,
+    resolve_experiment_config,
+    validate_experiment_config,
+)
 from cm_evaluation.paths import (
     ENV_KEEP_HF_ENV,
     QWEN3_VL_8B_DISK_GB,
@@ -53,6 +58,21 @@ def _add_frames_root(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_model_flags(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--provider",
+        choices=["local", "openai", "anthropic"],
+        default=None,
+        help="Inference provider (default: configs/eval.yaml default_provider, else local).",
+    )
+    parser.add_argument(
+        "--backend",
+        default=None,
+        help="Runner name (default: qwen3_vl for local, openai, anthropic).",
+    )
+    parser.add_argument("--model-id", default=None)
+
+
 def _paths_from_ns(ns: argparse.Namespace):
     return resolve_paths(
         data_root=ns.data_root,
@@ -62,9 +82,19 @@ def _paths_from_ns(ns: argparse.Namespace):
     )
 
 
+def _experiment_from_ns(ns: argparse.Namespace):
+    return resolve_experiment_config(
+        load_eval_config(),
+        provider=getattr(ns, "provider", None),
+        backend=getattr(ns, "backend", None),
+        model_id=getattr(ns, "model_id", None),
+        local_files_only=bool(getattr(ns, "offline", False)),
+    )
+
+
 def cmd_print_paths(ns: argparse.Namespace) -> int:
     paths = _paths_from_ns(ns)
-    cfg = load_eval_config()
+    cfg = _experiment_from_ns(ns)
     payload = {
         "data_root": str(paths.data_root),
         "hf_home": str(paths.hf_home),
@@ -73,14 +103,16 @@ def cmd_print_paths(ns: argparse.Namespace) -> int:
         "results_root": str(paths.results_root),
         "frames_root": str(paths.frames_root) if paths.frames_root else None,
         "keep_hf_env": os.environ.get(ENV_KEEP_HF_ENV) == "1",
-        "model_id": cfg.get("model_id"),
+        "provider": cfg.provider,
+        "backend": cfg.backend,
+        "model_id": cfg.model_id,
         "approx_model_disk_gb": QWEN3_VL_8B_DISK_GB,
-        "min_free_gb": cfg.get("min_free_gb"),
+        "min_free_gb": cfg.min_free_gb,
         "disk": paths.disk_usage(),
         "layout": {
             "weights": f"{paths.hf_hub_cache}/models--Qwen--Qwen3-VL-8B-Instruct/",
             "frames": "<frames-root>/<episode>/images/img_<t>.png",
-            "runs": f"{paths.results_root}/qwen3-vl-8b-instruct/run_<stamp>/",
+            "runs": f"{paths.results_root}/{cfg.provider}/{model_slug(cfg.model_id)}/run_<stamp>/",
         },
     }
     print(json.dumps(payload, indent=2))
@@ -91,9 +123,11 @@ def cmd_download_model(ns: argparse.Namespace) -> int:
     paths = _paths_from_ns(ns)
     paths.ensure_layout()
     applied = pin_hf_env(paths)
-    cfg = load_eval_config()
-    model_id = ns.model_id or cfg.get("model_id") or "Qwen/Qwen3-VL-8B-Instruct"
-    min_free = float(ns.min_free_gb if ns.min_free_gb is not None else cfg.get("min_free_gb") or 25)
+    cfg = _experiment_from_ns(ns)
+    model_id = cfg.model_id
+    min_free = float(
+        ns.min_free_gb if ns.min_free_gb is not None else cfg.min_free_gb or 25
+    )
     usage = shutil.disk_usage(paths.data_root)
     free_gb = usage.free / (1024**3)
     print(
@@ -110,7 +144,15 @@ def cmd_download_model(ns: argparse.Namespace) -> int:
         )
         return 2
 
-    from huggingface_hub import snapshot_download
+    try:
+        from huggingface_hub import snapshot_download
+    except ImportError as exc:
+        print(
+            "download-model needs huggingface_hub. "
+            'Install with: pip install -e ".[local]"',
+            file=sys.stderr,
+        )
+        raise SystemExit(2) from exc
 
     local_dir = paths.snapshot_dir(model_id) if ns.snapshot else None
     if local_dir is not None:
@@ -133,80 +175,108 @@ def cmd_download_model(ns: argparse.Namespace) -> int:
 def cmd_smoke(ns: argparse.Namespace) -> int:
     paths = _paths_from_ns(ns)
     paths.ensure_layout()
-    pin_hf_env(paths)
-    cfg = load_eval_config()
+    cfg = _experiment_from_ns(ns)
+    try:
+        validate_experiment_config(cfg, require_api_keys=True)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    if cfg.provider == "local":
+        pin_hf_env(paths)
     images = [Path(p) for p in ns.images]
     missing = [p for p in images if not p.is_file()]
     if missing:
         print(f"Missing images: {missing}", file=sys.stderr)
         return 2
-    from cm_evaluation.models.qwen3_vl import Qwen3VLRunner
+    from cm_evaluation.models.factory import create_runner
     from cm_evaluation.protocol import SYSTEM_INSTRUCTION
 
-    runner = Qwen3VLRunner(
-        ns.model_id or cfg.get("model_id") or "Qwen/Qwen3-VL-8B-Instruct",
-        dtype=cfg.get("dtype") or "auto",
-        device_map=cfg.get("device_map") or "auto",
-        attn_implementation=cfg.get("attn_implementation"),
-        local_files_only=ns.offline,
+    runner = create_runner(
+        provider=cfg.provider,
+        backend=cfg.backend,
+        model_id=cfg.model_id,
+        **cfg.runner_kwargs,
     )
     result = runner.generate(
         images,
         system=SYSTEM_INSTRUCTION,
         question=ns.question,
-        max_new_tokens=int(cfg.get("max_new_tokens_smoke") or 128),
+        max_new_tokens=cfg.max_new_tokens_smoke,
         do_sample=False,
     )
     print("Result:", result.text)
     return 0
 
 
+def parse_constructs(raw: Optional[Sequence[str]]) -> Optional[set[str]]:
+    if not raw:
+        return None
+    names: set[str] = set()
+    for token in raw:
+        names.update(part.strip() for part in token.split(",") if part.strip())
+    return names or None
+
+
 def cmd_evaluate(ns: argparse.Namespace) -> int:
     paths = _paths_from_ns(ns)
     paths.ensure_layout()
-    pin_hf_env(paths)
-    cfg = load_eval_config()
+    cfg = _experiment_from_ns(ns)
+    try:
+        validate_experiment_config(cfg, require_api_keys=True)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    if cfg.provider == "local":
+        pin_hf_env(paths)
     item_sources = list(ns.items)
     missing = [p for p in item_sources if not Path(p).exists()]
     if missing:
         print(f"No items at {missing[0]}.", file=sys.stderr)
         return 2
-    constructs = {c.strip() for c in (ns.constructs or "").split(",") if c.strip()} or None
+    constructs = parse_constructs(ns.constructs)
     from cm_evaluation.items import iter_items
-    from cm_evaluation.models.qwen3_vl import Qwen3VLRunner
-    from cm_evaluation.run import evaluate_items, new_run_dir
+    from cm_evaluation.models.factory import create_runner
+    from cm_evaluation.run import assert_resume_compatible, evaluate_items, new_run_dir
 
-    model_id = ns.model_id or cfg.get("model_id") or "Qwen/Qwen3-VL-8B-Instruct"
-    slug = model_id.split("/")[-1].lower()
-    run_dir = Path(ns.run_dir) if ns.run_dir else new_run_dir(paths.results_root, slug)
-    run_dir.mkdir(parents=True, exist_ok=True)
-    (run_dir / "config.json").write_text(
-        json.dumps(
-            {
-                "model_id": model_id,
-                "items": [str(p) for p in item_sources],
-                "constructs": sorted(constructs) if constructs else None,
-                "limit": ns.limit,
-                "include_class4": ns.include_class4,
-                "data_root": str(paths.data_root),
-                "frames_root": str(paths.frames_root) if paths.frames_root else None,
-            },
-            indent=2,
-        )
-    )
+    experiment = cfg.public_dict()
+    run_config = {
+        **experiment,
+        "items": [str(p) for p in item_sources],
+        "constructs": sorted(constructs) if constructs else None,
+        "limit": ns.limit,
+        "include_class4": ns.include_class4,
+        "frame_budget": ns.frame_budget,
+        "data_root": str(paths.data_root),
+        "frames_root": str(paths.frames_root) if paths.frames_root else None,
+    }
+    if ns.run_dir:
+        run_dir = Path(ns.run_dir)
+        run_dir.mkdir(parents=True, exist_ok=True)
+        existing_path = run_dir / "config.json"
+        if existing_path.is_file() and not ns.no_resume:
+            existing = json.loads(existing_path.read_text())
+            try:
+                assert_resume_compatible(existing, run_config)
+            except ValueError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+    else:
+        run_dir = new_run_dir(paths.results_root, model_slug(cfg.model_id), cfg.provider)
+        run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "config.json").write_text(json.dumps(run_config, indent=2, default=str))
     print(f"run_dir={run_dir}")
-    runner = Qwen3VLRunner(
-        model_id,
-        dtype=cfg.get("dtype") or "auto",
-        device_map=cfg.get("device_map") or "auto",
-        attn_implementation=cfg.get("attn_implementation"),
-        local_files_only=ns.offline,
+    runner = create_runner(
+        provider=cfg.provider,
+        backend=cfg.backend,
+        model_id=cfg.model_id,
+        **cfg.runner_kwargs,
     )
     items = list(
         iter_items(
             item_sources,
             constructs=constructs,
             include_class4=ns.include_class4,
+            frame_budget=ns.frame_budget,
             limit=ns.limit,
         )
     )
@@ -218,10 +288,13 @@ def cmd_evaluate(ns: argparse.Namespace) -> int:
         items,
         paths=paths,
         run_dir=run_dir,
-        max_new_tokens_mcq=int(cfg.get("max_new_tokens_mcq") or 16),
-        max_new_tokens_nav=int(cfg.get("max_new_tokens_nav") or 128),
-        do_sample=bool(cfg.get("do_sample") or False),
+        max_new_tokens_mcq=cfg.max_new_tokens_mcq,
+        max_new_tokens_nav=cfg.max_new_tokens_nav,
+        do_sample=cfg.do_sample,
         resume=not ns.no_resume,
+        experiment=experiment,
+        frame_selection=cfg.frame_selection,
+        max_frames=cfg.max_frames,
     )
     summary_path = run_dir / "summary.json"
     print(summary_path.read_text() if summary_path.is_file() else f"n={len(records)}")
@@ -247,18 +320,19 @@ def cmd_visualize(ns: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="cm-eval",
-        description="Evaluate cm-benchmark items on Qwen3-VL (and later other VLMs).",
+        description="Evaluate cm-benchmark items on vision-language models.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_paths = sub.add_parser("print-paths", help="Show the layout implied by --data-root")
     _add_data_root(p_paths)
     _add_frames_root(p_paths)
+    _add_model_flags(p_paths)
     p_paths.set_defaults(func=cmd_print_paths)
 
-    p_dl = sub.add_parser("download-model", help="Download Qwen3-VL-8B-Instruct into --data-root")
+    p_dl = sub.add_parser("download-model", help="Download a local Hugging Face model into --data-root")
     _add_data_root(p_dl)
-    p_dl.add_argument("--model-id", default=None)
+    _add_model_flags(p_dl)
     p_dl.add_argument("--min-free-gb", type=float, default=None)
     p_dl.add_argument("--force", action="store_true")
     p_dl.add_argument("--offline", action="store_true")
@@ -271,15 +345,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_smoke = sub.add_parser("smoke", help="Sequential images + one spatial question (no item JSON)")
     _add_data_root(p_smoke)
+    _add_model_flags(p_smoke)
     p_smoke.add_argument("--images", nargs="+", required=True)
     p_smoke.add_argument("--question", required=True)
-    p_smoke.add_argument("--model-id", default=None)
     p_smoke.add_argument("--offline", action="store_true")
     p_smoke.set_defaults(func=cmd_smoke)
 
     p_eval = sub.add_parser("evaluate", help="Score frozen items; write JSONL + per-construct stats")
     _add_data_root(p_eval)
     _add_frames_root(p_eval)
+    _add_model_flags(p_eval)
     p_eval.add_argument(
         "--items",
         type=Path,
@@ -292,11 +367,29 @@ def build_parser() -> argparse.ArgumentParser:
             "this flag. Repeat to pass several roots."
         ),
     )
-    p_eval.add_argument("--constructs", default=None, help="Comma-separated construct ids")
+    p_eval.add_argument(
+        "--constructs",
+        nargs="+",
+        metavar="ID",
+        default=None,
+        help=(
+            "Construct ids to score, separated by spaces or commas "
+            "(e.g. invisible_displacement spatial_updating)."
+        ),
+    )
     p_eval.add_argument("--limit", type=int, default=None)
     p_eval.add_argument("--include-class4", action="store_true")
+    p_eval.add_argument(
+        "--frame-budget",
+        type=int,
+        default=None,
+        metavar="N",
+        help=(
+            "Keep items generated for this image budget (item.frame_budgets). "
+            "Unbudgeted items are always kept. Omit to score every variant."
+        ),
+    )
     p_eval.add_argument("--run-dir", type=Path, default=None)
-    p_eval.add_argument("--model-id", default=None)
     p_eval.add_argument("--offline", action="store_true")
     p_eval.add_argument("--no-resume", action="store_true")
     p_eval.set_defaults(func=cmd_evaluate)

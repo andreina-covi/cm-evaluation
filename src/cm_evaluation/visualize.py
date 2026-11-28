@@ -150,6 +150,42 @@ def write_figures(runs: list[dict[str, Any]], output_dir: Path) -> list[Path]:
         _acc_pairs(summary.get("by_question_style")),
         "Style",
     )
+    swm = summary.get("swm") or {}
+    _bar(
+        output_dir / "accuracy_by_swm_template.png",
+        "Spatial working memory by template",
+        [
+            (name, float(row["accuracy"]), int(row.get("n") or 0))
+            for name, row in sorted(swm.items())
+            if isinstance(row, dict) and row.get("accuracy") is not None
+        ],
+        "Template",
+    )
+    rotation_pairs: list[tuple[str, float, int]] = []
+    for construct, groups in sorted((summary.get("rotation") or {}).items()):
+        if not isinstance(groups, dict):
+            continue
+        for group, row in sorted(groups.items()):
+            if isinstance(row, dict) and row.get("accuracy") is not None:
+                rotation_pairs.append(
+                    (f"{construct} {group}", float(row["accuracy"]), int(row.get("n") or 0))
+                )
+    _bar(
+        output_dir / "accuracy_by_rotation.png",
+        "MCQ accuracy by rotation since last seen",
+        rotation_pairs,
+        "Construct × rotation",
+    )
+    _bar(
+        output_dir / "accuracy_by_route_mc.png",
+        "Class-4 multiple-choice accuracy",
+        [
+            (name, float(row["accuracy"]), int(row.get("n") or 0))
+            for name, row in sorted((summary.get("route_mc") or {}).items())
+            if isinstance(row, dict) and row.get("accuracy") is not None
+        ],
+        "Construct",
+    )
 
     records = primary.get("records") or []
     if records:

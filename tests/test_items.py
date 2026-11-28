@@ -2,7 +2,12 @@ from pathlib import Path
 
 import pytest
 
-from cm_evaluation.items import iter_items, load_item_file, resolve_image_path
+from cm_evaluation.items import (
+    iter_items,
+    load_item_file,
+    matches_frame_budget,
+    resolve_image_path,
+)
 from cm_evaluation.protocol import format_user_text, is_mcq, wrap_item_for_eval
 
 
@@ -48,6 +53,22 @@ def test_is_mcq(tiny_items_json) -> None:
     items = {i["item_id"]: i for i in load_item_file(tiny_items_json)}
     assert is_mcq(items["tiny-ego-001"])
     assert not is_mcq(items["tiny-route-001"])
+    route_mc = {
+        "construct": "route_knowledge",
+        "options": {"A": "left at the sofa", "B": "right at the sofa"},
+    }
+    assert is_mcq(route_mc)
+
+
+def test_frame_budget_filter() -> None:
+    unbudgeted = {"item_id": "ego", "frame_budgets": None}
+    budgeted = {"item_id": "swm16", "frame_budgets": [16]}
+    shared = {"item_id": "swm24", "context": {"frame_budgets": [24, 32]}}
+    assert matches_frame_budget(unbudgeted, 16)
+    assert matches_frame_budget(budgeted, 16)
+    assert not matches_frame_budget(budgeted, 24)
+    assert matches_frame_budget(shared, 32)
+    assert not matches_frame_budget(shared, 16)
 
 
 def test_resolve_image_path_against_frames_root(tmp_path: Path) -> None:

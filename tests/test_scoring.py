@@ -28,6 +28,22 @@ def test_class4_not_letter_scored() -> None:
     assert score["correct"] is None
 
 
+def test_class4_mcq_is_letter_scored() -> None:
+    item = {
+        "construct": "route_knowledge",
+        "options": {"A": "left at the sofa", "B": "right at the sofa"},
+        "answer": "A",
+        "distractor_rationale": {"A": "correct", "B": "mirrored_turn"},
+    }
+    score = score_item(item, "A")
+    assert score["kind"] == "mcq"
+    assert score["correct"] is True
+    assert score["chosen_mode"] == "correct"
+    wrong = score_item(item, "B")
+    assert wrong["correct"] is False
+    assert wrong["chosen_mode"] == "mirrored_turn"
+
+
 def test_summarize_per_construct() -> None:
     records = [
         {
@@ -56,3 +72,49 @@ def test_summarize_per_construct() -> None:
     assert summary["overall_mcq_accuracy"] == 2 / 3
     assert summary["by_construct"]["egocentric_encoding"]["accuracy"] == 0.5
     assert summary["by_construct"]["spatial_working_memory"]["n_correct"] == 1
+
+
+def test_summarize_uses_benchmark_swm_and_distractors() -> None:
+    records = [
+        {
+            "item_id": "h1",
+            "construct": "spatial_working_memory",
+            "gold": "A",
+            "options": {"A": "left", "B": "right", "C": "front", "D": "behind"},
+            "item_context": {"template_mode": "heading_change", "n_turn_events": 2},
+            "score": {"kind": "mcq", "predicted": "A", "correct": True, "parse_ok": True},
+        },
+        {
+            "item_id": "c1",
+            "construct": "spatial_working_memory",
+            "gold": "B",
+            "options": {"A": "1", "B": "2", "C": "3", "D": "4"},
+            "item_context": {"template_mode": "recall_count"},
+            "score": {"kind": "mcq", "predicted": "B", "correct": True, "parse_ok": True},
+        },
+        {
+            "item_id": "id1",
+            "construct": "invisible_displacement",
+            "gold": "A",
+            "options": {"A": "left", "B": "right", "C": "front", "D": "behind"},
+            "distractor_rationale": {
+                "A": "correct",
+                "B": "original_location",
+                "C": "ego_bank_filler",
+                "D": "opposite_direction",
+            },
+            "item_context": {"rotation_since_last_seen": 90.0},
+            "score": {
+                "kind": "mcq",
+                "predicted": "B",
+                "correct": False,
+                "parse_ok": True,
+                "chosen_mode": "original_location",
+            },
+        },
+    ]
+    summary = summarize(records)
+    assert summary["swm"]["heading_change"]["n"] == 1
+    assert summary["swm"]["recall_count"]["majority_baseline"] == 1.0
+    assert summary["distractors"]["invisible_displacement"]["rates"]["original_location"] == 1.0
+    assert "<180" in summary["rotation"]["invisible_displacement"]

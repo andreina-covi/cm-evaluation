@@ -42,6 +42,67 @@ def test_evaluate_items_missing_value() -> None:
     assert exc.value.code == 2
 
 
+def test_evaluate_parses_space_separated_constructs(tmp_path) -> None:
+    parser = build_parser()
+    ns = parser.parse_args(
+        [
+            "evaluate",
+            "--data-root",
+            str(tmp_path),
+            "--items",
+            str(tmp_path / "items"),
+            "--constructs",
+            "egocentric_encoding",
+            "invisible_displacement",
+            "--limit",
+            "40",
+        ]
+    )
+    assert ns.constructs == ["egocentric_encoding", "invisible_displacement"]
+    from cm_evaluation.cli import parse_constructs
+
+    assert parse_constructs(ns.constructs) == {
+        "egocentric_encoding",
+        "invisible_displacement",
+    }
+
+
+def test_evaluate_parses_provider_and_model(tmp_path) -> None:
+    parser = build_parser()
+    ns = parser.parse_args(
+        [
+            "evaluate",
+            "--data-root",
+            str(tmp_path),
+            "--items",
+            str(tmp_path / "items"),
+            "--provider",
+            "openai",
+            "--model-id",
+            "gpt-test",
+        ]
+    )
+    assert ns.provider == "openai"
+    assert ns.model_id == "gpt-test"
+    assert ns.backend is None
+
+
+def test_evaluate_parses_frame_budget(tmp_path) -> None:
+    parser = build_parser()
+    ns = parser.parse_args(
+        [
+            "evaluate",
+            "--data-root",
+            str(tmp_path),
+            "--items",
+            str(tmp_path / "items"),
+            "--frame-budget",
+            "16",
+        ]
+    )
+    assert ns.frame_budget == 16
+
+
 def test_print_paths_parses(tmp_path) -> None:
     parser = build_parser()
     ns = parser.parse_args(

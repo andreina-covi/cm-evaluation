@@ -1,15 +1,18 @@
-# Python 3.12+. Install torch *first* for the server CUDA, then this file.
+# Python 3.12+. For local Qwen, install torch *first* for the server CUDA, then:
+#   pip install -e ".[local]"
 # Example CUDA 12.4:
 #   pip install torch --index-url https://download.pytorch.org/whl/cu124
-# CPU-only (smoke syntax checks only):
-#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+# API-only:
+#   pip install -e ".[openai]"   or   pip install -e ".[anthropic]"
 
-transformers>=4.57.0
-accelerate>=0.34
-huggingface_hub>=0.24
 PyYAML>=6.0
 Pillow>=10.0
 matplotlib>=3.7
 cm-benchmark @ git+https://github.com/andreina-covi/cm-benchmark.git
+
+# Local extras (also installed by pip install -e ".[local]")
+transformers>=4.57.0
+accelerate>=0.34
+huggingface_hub>=0.24
 
 pytest>=7.0

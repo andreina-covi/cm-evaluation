@@ -12,15 +12,29 @@ license = { text = "MIT" }
 dependencies = [
     "PyYAML>=6.0",
     "Pillow>=10.0",
-    "huggingface_hub>=0.24",
-    "accelerate>=0.34",
-    "transformers>=4.57.0",
     "matplotlib>=3.7",
     "cm-benchmark @ git+https://github.com/andreina-covi/cm-benchmark.git",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0"]
+local = [
+    "transformers>=4.57.0",
+    "accelerate>=0.34",
+    "huggingface_hub>=0.24",
+]
+openai = [
+    "openai>=1.40",
+]
+anthropic = [
+    "anthropic>=0.40",
+]
+api = [
+    "openai>=1.40",
+    "anthropic>=0.40",
+]
+dev = [
+    "pytest>=7.0",
+]
 
 [project.scripts]
 cm-eval = "cm_evaluation.cli:main"
