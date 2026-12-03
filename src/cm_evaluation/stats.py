@@ -7,6 +7,7 @@ distractor modes, free-action replay) are computed with
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from typing import Any, Optional
 
@@ -14,6 +15,15 @@ from typing import Any, Optional
 def _key(record: dict[str, Any], *fields: str) -> str:
     parts = [str(record.get(field) or "unknown") for field in fields]
     return " × ".join(parts)
+
+
+def natural_key(name: str) -> list[tuple[int, int, str]]:
+    """Sort embedded numbers by value, so ``x × 2`` precedes ``x × 11``."""
+    return [
+        (0, int(part), "") if part.isdigit() else (1, 0, part)
+        for part in re.split(r"([0-9]+)", name)
+        if part
+    ]
 
 
 def _item_from_record(record: dict[str, Any]) -> dict[str, Any]:
@@ -116,7 +126,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         for row in rows:
             buckets[_key(row, *fields)].append(row)
         out: dict[str, Any] = {}
-        for name, group in sorted(buckets.items()):
+        for name, group in sorted(buckets.items(), key=lambda kv: natural_key(kv[0])):
             scored = [g for g in group if g.get("score", {}).get("correct") is not None]
             n_correct = sum(1 for g in scored if g["score"]["correct"])
             n_parse_fail = sum(1 for g in group if g.get("score") and not g["score"].get("parse_ok"))
@@ -138,6 +148,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "n_mcq_correct": n_correct,
         "overall_mcq_accuracy": (n_correct / len(mcq)) if mcq else None,
         "by_construct": _group(mcq, "construct"),
+        "by_construct_x_n_frames": _group(mcq, "construct", "n_frames"),
         "by_construct_x_frame_of_reference": _group(mcq, "construct", "frame_of_reference"),
         "by_class": _group(mcq, "class"),
         "by_question_style": _group(mcq, "question_style"),

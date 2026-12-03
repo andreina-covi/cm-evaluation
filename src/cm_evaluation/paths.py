@@ -132,6 +132,14 @@ def _load_yaml(path: Path) -> dict[str, Any]:
     return data
 
 
-def load_eval_config(repo_root: Path | None = None) -> dict[str, Any]:
+def load_eval_config(
+    repo_root: Path | None = None,
+    path: Path | None = None,
+) -> dict[str, Any]:
+    if path is not None:
+        # An explicit path must exist: an empty config would silently run local Qwen.
+        if not Path(path).is_file():
+            raise FileNotFoundError(f"Config not found: {path}")
+        return _load_yaml(Path(path))
     root = repo_root or REPO_ROOT
     return _load_yaml(root / "configs" / "eval.yaml")

@@ -96,13 +96,22 @@ def write_summary(run_dir: Path, records: list[dict[str, Any]], extra: Optional[
     if extra:
         summary = {**extra, **summary}
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2, default=str))
-    _write_construct_table(run_dir / "by_construct.csv", summary.get("by_construct") or {})
+    _write_accuracy_table(
+        run_dir / "by_construct.csv",
+        "construct",
+        summary.get("by_construct") or {},
+    )
+    _write_accuracy_table(
+        run_dir / "by_construct_x_n_frames.csv",
+        "construct_x_n_frames",
+        summary.get("by_construct_x_n_frames") or {},
+    )
     return summary
 
 
-def _write_construct_table(path: Path, by_construct: dict[str, Any]) -> None:
-    lines = ["construct,n,n_scored,n_correct,accuracy,n_parse_fail"]
-    for name, row in by_construct.items():
+def _write_accuracy_table(path: Path, key_name: str, rows: dict[str, Any]) -> None:
+    lines = [f"{key_name},n,n_scored,n_correct,accuracy,n_parse_fail"]
+    for name, row in rows.items():
         acc = row.get("accuracy")
         acc_s = "" if acc is None else f"{acc:.4f}"
         lines.append(
@@ -122,14 +131,32 @@ def resolve_item_images(item: dict[str, Any], paths: EvalPaths) -> list[Path]:
 
 
 def assert_resume_compatible(existing: dict[str, Any], current: dict[str, Any]) -> None:
+    def _reject(key: str, old: Any, new: Any) -> None:
+        raise ValueError(
+            f"Run directory config mismatch for {key}: {old!r} vs {new!r}. "
+            "Use a new --run-dir or pass matching flags."
+        )
+
     for key in ("provider", "backend", "model_id", "frame_budget"):
         old = existing.get(key)
         new = current.get(key)
         if old is not None and new is not None and old != new:
-            raise ValueError(
-                f"Run directory config mismatch for {key}: {old!r} vs {new!r}. "
-                "Use a new --run-dir or pass matching model flags."
-            )
+            _reject(key, old, new)
+    # None means "not used" here, so it must match too. Older runs lack the keys.
+    for key in ("per_cell", "item_ids"):
+        if key in existing and existing[key] != current.get(key):
+            if key == "item_ids":
+                raise ValueError(
+                    "Run directory config mismatch for item_ids: the selected items "
+                    "differ. Use a new --run-dir or the same --item-ids list."
+                )
+            _reject(key, existing[key], current.get(key))
+    if "runner_kwargs" in existing and "runner_kwargs" in current:
+        old_kwargs = existing["runner_kwargs"] or {}
+        new_kwargs = current["runner_kwargs"] or {}
+        for key in ("thinking", "effort", "reasoning_effort"):
+            if old_kwargs.get(key) != new_kwargs.get(key):
+                _reject(key, old_kwargs.get(key), new_kwargs.get(key))
 
 
 def evaluate_items(
@@ -195,6 +222,7 @@ def evaluate_items(
                 "length",
                 "max_tokens",
                 "max_output_tokens",
+                "incomplete",
             }
             record.update(
                 {

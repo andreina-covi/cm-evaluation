@@ -1,0 +1,21 @@
+# Claude Opus 5.5. Model id verified 2026-11-29:
+# https://platform.claude.com/docs/en/models/opus-5-5/overview
+# Adaptive thinking is always on. budget_tokens thinking is rejected.
+# effort medium is this model's default. max_tokens includes thinking plus text.
+default_provider: anthropic
+
+evaluation:
+  frame_selection: all
+  max_frames: null
+
+providers:
+  anthropic:
+    backend: anthropic
+    model_id: claude-opus-5-5
+    thinking:
+      type: adaptive
+    effort: medium
+    timeout: 300
+    max_tokens_mcq: 8192
+    max_tokens_nav: 16384
+    max_new_tokens_smoke: 8192

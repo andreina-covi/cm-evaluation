@@ -6,6 +6,12 @@ Items are sequential first-person frames plus a question. Supported backends: **
 
 Qwen3-VL-8B-Instruct needs about 18 GB of disk and 20 GB of VRAM (BF16). API providers need the matching extra and an environment key (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). Do not put keys in YAML, logs, or prediction files.
 
+Paid requests are opt-in. With an `openai` or `anthropic` provider, `smoke` and `evaluate` stop before creating a client and print what they would send, unless you pass `--allow-paid-api`. An exported key alone never starts a run. The program does not read `.env.local`; load it yourself when you want to use it:
+
+```bash
+set -a; source .env.local; set +a
+```
+
 ## Setup
 
 Python 3.12.
@@ -55,22 +61,23 @@ python -m cm_evaluation evaluate \
   --data-root /path/to/eval-data \
   --items /path/to/items \
   --frames-root /path/to/navigation \
-  --limit 4 \
-  --constructs egocentric_encoding invisible_displacement
+  --per-cell 2
 
 python -m cm_evaluation evaluate \
   --data-root /path/to/eval-data \
   --items /path/to/items \
   --frames-root /path/to/navigation \
   --provider openai \
-  --model-id "$OPENAI_MODEL_ID"
+  --model-id "$OPENAI_MODEL_ID" \
+  --allow-paid-api
 
 python -m cm_evaluation evaluate \
   --data-root /path/to/eval-data \
   --items /path/to/items \
   --frames-root /path/to/navigation \
   --provider anthropic \
-  --model-id "$ANTHROPIC_MODEL_ID"
+  --model-id "$ANTHROPIC_MODEL_ID" \
+  --allow-paid-api
 
 python -m cm_evaluation evaluate \
   --data-root /path/to/eval-data \
@@ -85,21 +92,42 @@ python -m cm_evaluation visualize \
 
 Frame selection is `all` (every original frame, original order). Other strategies are not enabled. Each item is one independent request; there is no chat history across items.
 
-`--include-class4` includes `route_knowledge` and `survey_based_route_planning`. Items with options are scored as MCQ (same letter match as classes 1–3). The free-action subset (`context.diagnostic_subset: free_action`) needs `context.nav_graph_path` (resolved against `--frames-root` when relative) and is reported under `free_action` in `summary.json`, not as a letter score.
+Class-4 items with options (`route_knowledge` route questions, and survey items when they have options) are included with the other multiple-choice items and letter-matched. `--include-class4` adds the free-action diagnostic (`context.diagnostic_subset: free_action`, empty options). That subset needs `context.nav_graph_path` (resolved against `--frames-root` when relative) and is reported under `free_action` in `summary.json`, not as a letter score.
 
-`--frame-budget N` keeps items whose `frame_budgets` list contains `N` (cm-benchmark `frames.budgets` variants of the same `frame_group_id`). Items without a budget list are always kept. Omit the flag to score every variant.
+`--per-cell N` reads every matching item, then keeps up to N for each construct and each frame count (`len(image_paths)`). One command covers every cell. The run prints the cells before inference. `--constructs` and `--frame-budget`, when set, narrow the pool first. `--limit`, if set as well, caps the total after that selection and can drop later cells. Omit `--per-cell` to score every matching item. `summary.json` reports the same split as `by_construct_x_n_frames`.
+
+`--config PATH` replaces `configs/eval.yaml` for that run; the file must exist. `--item-ids PATH` runs exactly the ids in a JSON list (or an object with `item_ids`), in that order. It cannot be combined with `--per-cell`. `--limit` keeps the first N of the list. Free-action ids also need `--include-class4`.
+
+`--frame-budget N` keeps items whose `frame_budgets` list contains `N` (cm-benchmark `frames.budgets` variants of the same `frame_group_id`). Items without a budget list are always kept. Omit the flag to score every variant. It still applies before `--per-cell`.
 
 `summary.json` also stores cm-benchmark breakdowns when the installed `cm_benchmark.evaluation.score` provides them: `swm` (heading_change vs recall_count, including the count majority baseline), `rotation`, `route_mc`, and `distractors`.
 
 ```text
 <data-root>/
   models/hf/                              # local model cache
-  results/<provider>/<model>/run_*/       # predictions.jsonl, summary.json, by_construct.csv
+  results/<provider>/<model>/run_*/       # predictions.jsonl, summary.json, by_construct.csv, by_construct_x_n_frames.csv
 ```
 
-Interrupted runs resume from `predictions.jsonl`. Successful items are not repeated. Failed API calls are retried on the next start. `--run-dir` must match provider, backend, and model_id.
+Interrupted runs resume from `predictions.jsonl`. Successful items are not repeated. Failed API calls are retried on the next start. Truncated answers are scored and not repeated. `--run-dir` must match provider, backend, model_id, frame budget, `--per-cell`, the `--item-ids` selection, and thinking/effort settings. `--no-resume` skips that check and sends (and bills) every item again.
 
 API decoding is not claimed to be deterministic even when sampling is off.
+
+## Pilot
+
+`configs/pilot/` holds one YAML per API model, the fixed 48-item multiple-choice subset (`selection.json`), a two-item smoke list (`smoke_ids.json`), prices (`pricing.yaml`), and the estimate (`cost_estimate.json`, whose `total_usd_at_cap` assumes every answer uses the full output cap). Prices were checked on 2026-11-29; check them again before a run. Item ids come from `Round2/val/step6/items_v3`.
+
+Without `--allow-paid-api` this shows the workload and sends nothing:
+
+```bash
+python -m cm_evaluation evaluate \
+  --data-root /path/to/eval-data \
+  --items /path/to/items_v3 \
+  --frames-root /path/to/navigation \
+  --config configs/pilot/gpt-6.1-terra.yaml \
+  --item-ids configs/pilot/smoke_ids.json
+```
+
+Add `--allow-paid-api` to run it, then use `selection.json` for the full pilot. A retried request that timed out may still be billed by the provider.
 
 ## Tests
 
@@ -107,4 +135,4 @@ API decoding is not claimed to be deterministic even when sampling is off.
 pytest tests/ -q
 ```
 
-Automated tests mock provider SDKs. They do not make paid API calls.
+Tests mock provider SDKs and consume no tokens. `tests/conftest.py` removes API keys from the environment and blocks network connections for every test, so a missed mock fails instead of sending a request.

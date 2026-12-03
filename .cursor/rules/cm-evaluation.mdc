@@ -37,4 +37,11 @@ success / validity / SPL) **per construct** and per frame of reference.
 ## First model
 
 `Qwen/Qwen3-VL-8B-Instruct`: multi-image chat, `do_sample=False`, resume-safe
-JSONL predictions. More model runners later, same item/scoring pipeline.
+JSONL predictions. OpenAI and Anthropic runners use the same item/scoring
+pipeline.
+
+## API keys
+
+Keys are used only when the user asks. Never add `--allow-paid-api` to a command
+unless the user asked for that paid run. Tests never reach the network
+(`tests/conftest.py`).

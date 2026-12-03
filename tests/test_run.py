@@ -110,3 +110,17 @@ def test_resume_rejects_model_mismatch() -> None:
             {"provider": "local", "backend": "qwen3_vl", "model_id": "a"},
             {"provider": "local", "backend": "qwen3_vl", "model_id": "b"},
         )
+
+
+def test_resume_rejects_different_selection_or_effort() -> None:
+    base = {"per_cell": None, "item_ids": ["a"], "runner_kwargs": {"effort": "high"}}
+    assert_resume_compatible(base, dict(base))
+    assert_resume_compatible({}, base)  # runs older than these keys
+    for change in (
+        {"item_ids": ["b"]},
+        {"item_ids": None},
+        {"per_cell": 2},
+        {"runner_kwargs": {"effort": "low"}},
+    ):
+        with pytest.raises(ValueError, match="mismatch"):
+            assert_resume_compatible(base, {**base, **change})

@@ -48,6 +48,7 @@ def test_summarize_per_construct() -> None:
     records = [
         {
             "construct": "egocentric_encoding",
+            "n_frames": 1,
             "frame_of_reference": "egocentric",
             "class": 1,
             "question_style": "concise",
@@ -55,6 +56,7 @@ def test_summarize_per_construct() -> None:
         },
         {
             "construct": "egocentric_encoding",
+            "n_frames": 8,
             "frame_of_reference": "egocentric",
             "class": 1,
             "question_style": "verbose",
@@ -72,6 +74,16 @@ def test_summarize_per_construct() -> None:
     assert summary["overall_mcq_accuracy"] == 2 / 3
     assert summary["by_construct"]["egocentric_encoding"]["accuracy"] == 0.5
     assert summary["by_construct"]["spatial_working_memory"]["n_correct"] == 1
+    frames = summary["by_construct_x_n_frames"]
+    ordered = summarize(
+        [
+            {"construct": "c", "n_frames": n, "score": {"kind": "mcq", "correct": True}}
+            for n in (11, 2, 1)
+        ]
+    )["by_construct_x_n_frames"]
+    assert list(ordered) == ["c × 1", "c × 2", "c × 11"]
+    assert frames["egocentric_encoding × 1"]["n_correct"] == 1
+    assert frames["egocentric_encoding × 8"]["n"] == 1
 
 
 def test_summarize_uses_benchmark_swm_and_distractors() -> None:

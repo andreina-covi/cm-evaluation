@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Optional, Sequence
 
 from cm_evaluation.run import read_jsonl
-from cm_evaluation.stats import summarize
+from cm_evaluation.stats import natural_key, summarize
 
 CHANCE_MCQ = 0.25
 LETTERS = ("A", "B", "C", "D")
@@ -71,7 +71,7 @@ def load_run(run_dir: Path) -> dict[str, Any]:
 
 def _acc_pairs(block: Optional[dict[str, Any]]) -> list[tuple[str, float, int]]:
     out: list[tuple[str, float, int]] = []
-    for name, row in sorted((block or {}).items()):
+    for name, row in sorted((block or {}).items(), key=lambda kv: natural_key(kv[0])):
         acc = row.get("accuracy")
         if acc is None:
             continue
@@ -109,7 +109,7 @@ def write_figures(runs: list[dict[str, Any]], output_dir: Path) -> list[Path]:
             return
         labels = [p[0] for p in pairs]
         values = [p[1] * 100 for p in pairs]
-        fig, ax = plt.subplots(figsize=(8, 4.2))
+        fig, ax = plt.subplots(figsize=(max(8, 0.45 * len(labels)), 4.2))
         ax.bar(range(len(labels)), values, color="#4a6fa5")
         ax.axhline(CHANCE_MCQ * 100, color="#888888", linestyle="--", linewidth=1, label="chance (25%)")
         ax.set_xticks(range(len(labels)))
@@ -137,6 +137,12 @@ def write_figures(runs: list[dict[str, Any]], output_dir: Path) -> list[Path]:
         "MCQ accuracy by class",
         _acc_pairs(summary.get("by_class")),
         "Class",
+    )
+    _bar(
+        output_dir / "accuracy_by_construct_x_n_frames.png",
+        "MCQ accuracy by construct × number of frames",
+        _acc_pairs(summary.get("by_construct_x_n_frames")),
+        "Construct × n_frames",
     )
     _bar(
         output_dir / "accuracy_by_frame_of_reference.png",

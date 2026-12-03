@@ -1,0 +1,26 @@
+# Standard short-context API prices, USD per 1,000,000 tokens.
+# Checked against the provider model pages on 2026-11-29.
+# Reasoning tokens are billed as output tokens.
+# Not included: prompt cache, batch (50% of standard), and long-context multipliers
+# (OpenAI above 272K input tokens; these pilot requests stay well below that).
+models:
+  gpt-6.2-astra:
+    provider: openai
+    input_usd_per_mtok: 8
+    output_usd_per_mtok: 40
+    docs: https://developers.openai.com/api/docs/models/gpt-6.2-astra
+  gpt-6.1-terra:
+    provider: openai
+    input_usd_per_mtok: 1
+    output_usd_per_mtok: 5
+    docs: https://developers.openai.com/api/docs/models/gpt-6.1-terra
+  claude-opus-5-5:
+    provider: anthropic
+    input_usd_per_mtok: 4
+    output_usd_per_mtok: 20
+    docs: https://platform.claude.com/docs/en/models/opus-5-5/overview
+  claude-fable-5-2:
+    provider: anthropic
+    input_usd_per_mtok: 8
+    output_usd_per_mtok: 40
+    docs: https://platform.claude.com/docs/en/models/fable-5-2/overview

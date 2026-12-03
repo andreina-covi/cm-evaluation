@@ -87,6 +87,46 @@ def test_evaluate_parses_provider_and_model(tmp_path) -> None:
     assert ns.backend is None
 
 
+def test_evaluate_parses_per_cell(tmp_path) -> None:
+    parser = build_parser()
+    ns = parser.parse_args(
+        [
+            "evaluate",
+            "--data-root",
+            str(tmp_path),
+            "--items",
+            str(tmp_path / "items"),
+            "--per-cell",
+            "2",
+        ]
+    )
+    assert ns.per_cell == 2
+    assert ns.limit is None
+
+
+def test_evaluate_parses_config_and_item_ids(tmp_path) -> None:
+    parser = build_parser()
+    config = tmp_path / "pilot.yaml"
+    ids = tmp_path / "ids.json"
+    ns = parser.parse_args(
+        [
+            "evaluate",
+            "--data-root",
+            str(tmp_path),
+            "--items",
+            str(tmp_path / "items"),
+            "--config",
+            str(config),
+            "--item-ids",
+            str(ids),
+            "--include-class4",
+        ]
+    )
+    assert ns.config == config
+    assert ns.item_ids == ids
+    assert ns.include_class4 is True
+
+
 def test_evaluate_parses_frame_budget(tmp_path) -> None:
     parser = build_parser()
     ns = parser.parse_args(

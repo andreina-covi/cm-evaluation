@@ -1,0 +1,21 @@
+# Claude Fable 5.2. Model id verified 2026-11-29:
+# https://platform.claude.com/docs/en/models/fable-5-2/overview
+# Adaptive thinking is always on. effort high is this model's default.
+# max_tokens includes thinking plus text.
+default_provider: anthropic
+
+evaluation:
+  frame_selection: all
+  max_frames: null
+
+providers:
+  anthropic:
+    backend: anthropic
+    model_id: claude-fable-5-2
+    thinking:
+      type: adaptive
+    effort: high
+    timeout: 300
+    max_tokens_mcq: 8192
+    max_tokens_nav: 16384
+    max_new_tokens_smoke: 8192

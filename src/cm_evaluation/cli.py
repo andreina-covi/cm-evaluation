@@ -1,4 +1,4 @@
-"""CLI: print-paths, download-model, smoke, evaluate.
+"""CLI: print-paths, download-model, smoke, evaluate, visualize.
 
 Paths are always passed on the command (cm-benchmark style). There are no
 machine-specific defaults.
@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from cm_evaluation.config import (
+    API_KEY_ENV,
     model_slug,
     resolve_experiment_config,
     validate_experiment_config,
@@ -26,6 +27,10 @@ from cm_evaluation.paths import (
     pin_hf_env,
     resolve_paths,
 )
+
+
+class ConfigError(Exception):
+    """Bad --config or model flags; reported without a traceback."""
 
 
 def _add_data_root(parser: argparse.ArgumentParser) -> None:
@@ -71,6 +76,23 @@ def _add_model_flags(parser: argparse.ArgumentParser) -> None:
         help="Runner name (default: qwen3_vl for local, openai, anthropic).",
     )
     parser.add_argument("--model-id", default=None)
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Experiment YAML. Defaults to configs/eval.yaml.",
+    )
+
+
+def _add_paid_api_flag(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--allow-paid-api",
+        action="store_true",
+        help=(
+            "Required to send requests to openai or anthropic (billed). Without it, "
+            "the command reports what it would send and stops."
+        ),
+    )
 
 
 def _paths_from_ns(ns: argparse.Namespace):
@@ -83,13 +105,40 @@ def _paths_from_ns(ns: argparse.Namespace):
 
 
 def _experiment_from_ns(ns: argparse.Namespace):
-    return resolve_experiment_config(
-        load_eval_config(),
-        provider=getattr(ns, "provider", None),
-        backend=getattr(ns, "backend", None),
-        model_id=getattr(ns, "model_id", None),
-        local_files_only=bool(getattr(ns, "offline", False)),
-    )
+    config_path = getattr(ns, "config", None)
+    try:
+        raw = load_eval_config(path=config_path) if config_path else load_eval_config()
+        return resolve_experiment_config(
+            raw,
+            provider=getattr(ns, "provider", None),
+            backend=getattr(ns, "backend", None),
+            model_id=getattr(ns, "model_id", None),
+            local_files_only=bool(getattr(ns, "offline", False)),
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        raise ConfigError(str(exc)) from exc
+
+
+def _api_allowed(cfg, ns: argparse.Namespace, workload: str) -> bool:
+    """Paid providers need --allow-paid-api and their key. Local runs always pass.
+
+    An exported key or a config's ``default_provider`` is never consent to spend.
+    """
+    if cfg.provider not in API_KEY_ENV:
+        return True
+    if not ns.allow_paid_api:
+        print(
+            f"Not sent: {workload} to {cfg.provider} model {cfg.model_id}. "
+            "This is billed to your API key. Add --allow-paid-api to run it.",
+            file=sys.stderr,
+        )
+        return False
+    try:
+        validate_experiment_config(cfg, require_api_keys=True)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return False
+    return True
 
 
 def cmd_print_paths(ns: argparse.Namespace) -> int:
@@ -176,17 +225,14 @@ def cmd_smoke(ns: argparse.Namespace) -> int:
     paths = _paths_from_ns(ns)
     paths.ensure_layout()
     cfg = _experiment_from_ns(ns)
-    try:
-        validate_experiment_config(cfg, require_api_keys=True)
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
     if cfg.provider == "local":
         pin_hf_env(paths)
     images = [Path(p) for p in ns.images]
     missing = [p for p in images if not p.is_file()]
     if missing:
         print(f"Missing images: {missing}", file=sys.stderr)
+        return 2
+    if not _api_allowed(cfg, ns, f"1 question ({len(images)} images)"):
         return 2
     from cm_evaluation.models.factory import create_runner
     from cm_evaluation.protocol import SYSTEM_INSTRUCTION
@@ -221,11 +267,6 @@ def cmd_evaluate(ns: argparse.Namespace) -> int:
     paths = _paths_from_ns(ns)
     paths.ensure_layout()
     cfg = _experiment_from_ns(ns)
-    try:
-        validate_experiment_config(cfg, require_api_keys=True)
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
     if cfg.provider == "local":
         pin_hf_env(paths)
     item_sources = list(ns.items)
@@ -234,7 +275,21 @@ def cmd_evaluate(ns: argparse.Namespace) -> int:
         print(f"No items at {missing[0]}.", file=sys.stderr)
         return 2
     constructs = parse_constructs(ns.constructs)
-    from cm_evaluation.items import iter_items
+    if ns.limit is not None and ns.limit < 1:
+        print("--limit must be >= 1.", file=sys.stderr)
+        return 2
+    if ns.per_cell is not None and ns.per_cell < 1:
+        print("--per-cell must be >= 1.", file=sys.stderr)
+        return 2
+    if ns.item_ids is not None and ns.per_cell is not None:
+        print("Pass either --item-ids or --per-cell.", file=sys.stderr)
+        return 2
+    from cm_evaluation.items import (
+        item_n_frames,
+        iter_items,
+        select_by_construct_and_frames,
+    )
+    from cm_evaluation.pilot import load_item_id_list, take_item_ids
     from cm_evaluation.models.factory import create_runner
     from cm_evaluation.run import assert_resume_compatible, evaluate_items, new_run_dir
 
@@ -244,11 +299,46 @@ def cmd_evaluate(ns: argparse.Namespace) -> int:
         "items": [str(p) for p in item_sources],
         "constructs": sorted(constructs) if constructs else None,
         "limit": ns.limit,
+        "per_cell": ns.per_cell,
+        "item_ids": None,
         "include_class4": ns.include_class4,
         "frame_budget": ns.frame_budget,
         "data_root": str(paths.data_root),
         "frames_root": str(paths.frames_root) if paths.frames_root else None,
     }
+    items = list(
+        iter_items(
+            item_sources,
+            constructs=constructs,
+            include_class4=ns.include_class4,
+            frame_budget=ns.frame_budget,
+            limit=None if ns.per_cell is not None or ns.item_ids is not None else ns.limit,
+        )
+    )
+    if ns.item_ids is not None:
+        try:
+            wanted = load_item_id_list(ns.item_ids)
+            items = take_item_ids(items, wanted)
+        except (OSError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        if ns.limit is not None:
+            items = items[: ns.limit]
+        run_config["item_ids"] = [item.get("item_id") for item in items]
+        print(f"selected {len(items)} items from {ns.item_ids}")
+    elif ns.per_cell is not None:
+        pool = len(items)
+        items = select_by_construct_and_frames(items, ns.per_cell)
+        if ns.limit is not None:
+            items = items[: ns.limit]
+        _print_cell_selection(items, pool=pool, per_cell=ns.per_cell)
+    if not items:
+        print(f"No ok items under {item_sources}", file=sys.stderr)
+        return 2
+    # Select first: nothing is written and no client exists until this passes.
+    n_images = sum(item_n_frames(item) for item in items)
+    if not _api_allowed(cfg, ns, f"{len(items)} items ({n_images} images)"):
+        return 2
     if ns.run_dir:
         run_dir = Path(ns.run_dir)
         run_dir.mkdir(parents=True, exist_ok=True)
@@ -271,18 +361,6 @@ def cmd_evaluate(ns: argparse.Namespace) -> int:
         model_id=cfg.model_id,
         **cfg.runner_kwargs,
     )
-    items = list(
-        iter_items(
-            item_sources,
-            constructs=constructs,
-            include_class4=ns.include_class4,
-            frame_budget=ns.frame_budget,
-            limit=ns.limit,
-        )
-    )
-    if not items:
-        print(f"No ok items under {item_sources}", file=sys.stderr)
-        return 2
     records = evaluate_items(
         runner,
         items,
@@ -299,6 +377,22 @@ def cmd_evaluate(ns: argparse.Namespace) -> int:
     summary_path = run_dir / "summary.json"
     print(summary_path.read_text() if summary_path.is_file() else f"n={len(records)}")
     return 0
+
+
+def _print_cell_selection(items: list[dict], *, pool: int, per_cell: int) -> None:
+    from collections import Counter
+
+    from cm_evaluation.items import item_n_frames
+
+    counts: Counter[tuple[str, int]] = Counter(
+        (str(item.get("construct") or "unknown"), item_n_frames(item)) for item in items
+    )
+    print(
+        f"selected {len(items)} of {pool} items: "
+        f"up to {per_cell} for each construct and frame count ({len(counts)} cells)"
+    )
+    for (construct, n_frames), count in sorted(counts.items()):
+        print(f"  {construct}  n_frames={n_frames}  n={count}")
 
 
 def cmd_visualize(ns: argparse.Namespace) -> int:
@@ -349,6 +443,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_smoke.add_argument("--images", nargs="+", required=True)
     p_smoke.add_argument("--question", required=True)
     p_smoke.add_argument("--offline", action="store_true")
+    _add_paid_api_flag(p_smoke)
     p_smoke.set_defaults(func=cmd_smoke)
 
     p_eval = sub.add_parser("evaluate", help="Score frozen items; write JSONL + per-construct stats")
@@ -378,7 +473,34 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     p_eval.add_argument("--limit", type=int, default=None)
-    p_eval.add_argument("--include-class4", action="store_true")
+    p_eval.add_argument(
+        "--per-cell",
+        type=int,
+        default=None,
+        metavar="N",
+        help=(
+            "From every construct and frame count in the filtered items, keep up to N. "
+            "Frame count is len(image_paths). Omit to score every matching item. "
+            "--limit, if also set, caps the total after this selection."
+        ),
+    )
+    p_eval.add_argument(
+        "--item-ids",
+        type=Path,
+        default=None,
+        help=(
+            "JSON list, or an object with item_ids, selecting exactly those items "
+            "in that order. Free-action ids in the list need --include-class4."
+        ),
+    )
+    p_eval.add_argument(
+        "--include-class4",
+        action="store_true",
+        help=(
+            "Also score the class-4 free-action diagnostic (no options). "
+            "Class-4 items that have options are already included and letter-matched."
+        ),
+    )
     p_eval.add_argument(
         "--frame-budget",
         type=int,
@@ -392,6 +514,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--run-dir", type=Path, default=None)
     p_eval.add_argument("--offline", action="store_true")
     p_eval.add_argument("--no-resume", action="store_true")
+    _add_paid_api_flag(p_eval)
     p_eval.set_defaults(func=cmd_evaluate)
 
     p_viz = sub.add_parser(
@@ -419,7 +542,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     ns = parser.parse_args(argv)
-    return int(ns.func(ns))
+    try:
+        return int(ns.func(ns))
+    except ConfigError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

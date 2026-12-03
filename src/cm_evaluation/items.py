@@ -69,6 +69,34 @@ def matches_frame_budget(item: dict[str, Any], budget: Optional[int]) -> bool:
     return int(budget) in budgets
 
 
+def item_n_frames(item: dict[str, Any]) -> int:
+    """Images this item would send: the length of ``image_paths``."""
+    return len(item.get("image_paths") or [])
+
+
+def select_by_construct_and_frames(
+    items: Sequence[dict[str, Any]],
+    per_cell: int,
+) -> list[dict[str, Any]]:
+    """Keep up to ``per_cell`` items for each construct and frame count.
+
+    Cells are ``(construct, len(image_paths))``. Within a cell the first items
+    in input order are kept, so the same item files always yield the same set.
+    """
+    if per_cell < 1:
+        raise ValueError("per_cell must be >= 1")
+    taken: dict[tuple[str, int], int] = {}
+    selected: list[dict[str, Any]] = []
+    for item in items:
+        key = (str(item.get("construct") or "unknown"), item_n_frames(item))
+        count = taken.get(key, 0)
+        if count >= per_cell:
+            continue
+        taken[key] = count + 1
+        selected.append(item)
+    return selected
+
+
 def iter_items(
     folder: str | Path | Sequence[str | Path],
     *,
@@ -78,7 +106,7 @@ def iter_items(
     frame_budget: Optional[int] = None,
     limit: Optional[int] = None,
 ) -> Iterator[dict[str, Any]]:
-    from cm_evaluation.protocol import NAV_CONSTRUCTS
+    from cm_evaluation.protocol import is_free_action
 
     sources = folder if isinstance(folder, (list, tuple)) else [folder]
     yielded = 0
@@ -90,7 +118,9 @@ def iter_items(
                 construct = item.get("construct")
                 if constructs and construct not in constructs:
                     continue
-                if not include_class4 and construct in NAV_CONSTRUCTS:
+                # Class-4 items with options are ordinary MCQs. The free-action
+                # diagnostic subset has no options and stays behind this flag.
+                if is_free_action(item) and not include_class4:
                     continue
                 if not matches_frame_budget(item, frame_budget):
                     continue

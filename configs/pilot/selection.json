@@ -1,0 +1,241 @@
+{
+  "seed": 20261129,
+  "n": 48,
+  "item_ids": [
+    "house_000001_egocentric_encoding_426_426_Chair_6_1_concise",
+    "house_000005_egocentric_encoding_229_229_Fridge_2_0_verbose",
+    "house_000010_egocentric_encoding_323_323_ArmChair_4_3_verbose",
+    "house_000001_egocentric_encoding_recall_relation_92_94_Vase_4_23_concise",
+    "house_000011_egocentric_encoding_recall_relation_140_150_lamp-armchair_7_5_1_concise",
+    "house_000012_egocentric_encoding_recall_relation_459_469_SprayBottle_5_21_concise",
+    "house_000001_egocentric_encoding_recall_relation_291_301_Bed_7_0_verbose",
+    "house_000005_egocentric_encoding_recall_relation_317_319_HousePlant_3_22_verbose",
+    "house_000002_invisible_displacement_recall_direction_26_27_ObjaSpool_2_0_ObjaShelves_2_4_concise",
+    "house_000004_invisible_displacement_recall_direction_53_54_DeskLamp_4_6_double-pillow_4_1_0_concise",
+    "house_000011_invisible_displacement_recall_direction_515_516_ObjaPickaxe_7_71_television_7_4_0_concise",
+    "house_000011_invisible_displacement_recall_direction_527_528_Box_7_77_ObjaPiano_7_3_concise",
+    "house_000004_invisible_displacement_recall_direction_53_54_DeskLamp_4_6_double-pillow_4_1_0_verbose",
+    "house_000005_invisible_displacement_recall_direction_355_356_television_3_0_1_ObjaHandcart_3_2_verbose",
+    "house_000011_invisible_displacement_recall_direction_515_516_ObjaPickaxe_7_71_television_7_4_0_verbose",
+    "house_000012_invisible_displacement_recall_direction_82_83_ObjaBat_6_5_ObjaStepladder_6_4_verbose",
+    "house_000001_perspective_taking_120_131_ObjaTankStorageVessel_5_2_ObjaTrunk_4_3_HousePlant_4_18_ObjaTankStorageVessel_5_2_concise",
+    "house_000010_perspective_taking_174_179_2_4_ObjaMailbox_3_2_4_5_2_4_concise",
+    "house_000011_perspective_taking_587_589_HousePlant_7_73_ObjaPiano_7_3_lamp-armchair_7_5_1_HousePlant_7_73_concise",
+    "house_000012_perspective_taking_398_415_ObjaShovel_5_1_ObjaCart_9_2_CounterTop_8_1_ObjaShovel_5_1_concise",
+    "house_000001_perspective_taking_120_131_ObjaTankStorageVessel_5_2_ObjaTrunk_4_3_HousePlant_4_18_ObjaTankStorageVessel_5_2_verbose",
+    "house_000011_perspective_taking_467_468_HousePlant_7_73_television-sofa_3_0_1_lamp-armchair_7_5_1_HousePlant_7_73_verbose",
+    "house_000012_perspective_taking_398_415_ObjaShovel_5_1_ObjaCart_9_2_CounterTop_8_1_ObjaShovel_5_1_verbose",
+    "house_000013_perspective_taking_327_331_ObjaFossil_6_18_floor-house-plant_6_3_0_Laptop_6_22_ObjaFossil_6_18_verbose",
+    "house_000001_spatial_updating_120_130_DiningTable_4_1_concise",
+    "house_000005_spatial_updating_328_330_door_1_3_concise",
+    "house_000012_spatial_updating_353_373_DeskLamp_9_56_concise",
+    "house_000013_spatial_updating_305_307_door_5_6_concise",
+    "house_000001_spatial_updating_504_524_ObjaMedallion_7_46_verbose",
+    "house_000005_spatial_updating_293_295_chair-diningtable-3_2_2_1_verbose",
+    "house_000011_spatial_updating_83_88_lamp-armchair_7_5_0_verbose",
+    "house_000012_spatial_updating_144_164_door_1_9_verbose",
+    "house_000001_spatial_working_memory_heading_change_204_231_concise",
+    "house_000012_spatial_working_memory_heading_change_61_92_concise",
+    "house_000001_spatial_working_memory_heading_change_108_136_verbose",
+    "house_000014_spatial_working_memory_heading_change_216_247_verbose",
+    "house_000010_spatial_working_memory_recall_count_76_93_Chair_concise",
+    "house_000012_spatial_working_memory_recall_count_1_8_Doorway_concise",
+    "house_000004_spatial_working_memory_recall_count_120_139_Doorframe_verbose",
+    "house_000014_spatial_working_memory_recall_count_58_64_Stand_verbose",
+    "house_000001_route_knowledge_route_mc_0_84_f24_concise",
+    "house_000001_route_knowledge_route_mc_162_243_concise",
+    "house_000003_route_knowledge_route_mc_21_135_concise",
+    "house_000005_route_knowledge_route_mc_351_429_f32_concise",
+    "house_000001_route_knowledge_route_mc_0_84_f32_verbose",
+    "house_000005_route_knowledge_route_mc_351_429_f24_verbose",
+    "house_000012_route_knowledge_route_mc_69_176_verbose",
+    "house_000013_route_knowledge_route_mc_0_84_f24_verbose"
+  ],
+  "smoke_item_ids": [
+    "house_000001_egocentric_encoding_426_426_Chair_6_1_concise",
+    "house_000014_spatial_working_memory_heading_change_216_247_verbose"
+  ],
+  "include_class4": false,
+  "frame_selection": "all",
+  "quotas": [
+    {
+      "construct": "egocentric_encoding",
+      "question_style": "concise",
+      "input": "single",
+      "template_mode": null,
+      "diagnostic_subset": null,
+      "n": 1
+    },
+    {
+      "construct": "egocentric_encoding",
+      "question_style": "verbose",
+      "input": "single",
+      "template_mode": null,
+      "diagnostic_subset": null,
+      "n": 2
+    },
+    {
+      "construct": "egocentric_encoding",
+      "question_style": "concise",
+      "input": "seq",
+      "template_mode": "recall_relation",
+      "diagnostic_subset": null,
+      "n": 3
+    },
+    {
+      "construct": "egocentric_encoding",
+      "question_style": "verbose",
+      "input": "seq",
+      "template_mode": "recall_relation",
+      "diagnostic_subset": null,
+      "n": 2
+    },
+    {
+      "construct": "invisible_displacement",
+      "question_style": "concise",
+      "input": "seq",
+      "template_mode": "recall_direction",
+      "diagnostic_subset": null,
+      "n": 4
+    },
+    {
+      "construct": "invisible_displacement",
+      "question_style": "verbose",
+      "input": "seq",
+      "template_mode": "recall_direction",
+      "diagnostic_subset": null,
+      "n": 4
+    },
+    {
+      "construct": "perspective_taking",
+      "question_style": "concise",
+      "input": "seq",
+      "template_mode": null,
+      "diagnostic_subset": null,
+      "n": 4
+    },
+    {
+      "construct": "perspective_taking",
+      "question_style": "verbose",
+      "input": "seq",
+      "template_mode": null,
+      "diagnostic_subset": null,
+      "n": 4
+    },
+    {
+      "construct": "spatial_updating",
+      "question_style": "concise",
+      "input": "seq",
+      "template_mode": null,
+      "diagnostic_subset": null,
+      "n": 4
+    },
+    {
+      "construct": "spatial_updating",
+      "question_style": "verbose",
+      "input": "seq",
+      "template_mode": null,
+      "diagnostic_subset": null,
+      "n": 4
+    },
+    {
+      "construct": "spatial_working_memory",
+      "question_style": "concise",
+      "input": "seq",
+      "template_mode": "heading_change",
+      "diagnostic_subset": null,
+      "n": 2
+    },
+    {
+      "construct": "spatial_working_memory",
+      "question_style": "verbose",
+      "input": "seq",
+      "template_mode": "heading_change",
+      "diagnostic_subset": null,
+      "n": 2
+    },
+    {
+      "construct": "spatial_working_memory",
+      "question_style": "concise",
+      "input": "seq",
+      "template_mode": "recall_count",
+      "diagnostic_subset": null,
+      "n": 2
+    },
+    {
+      "construct": "spatial_working_memory",
+      "question_style": "verbose",
+      "input": "seq",
+      "template_mode": "recall_count",
+      "diagnostic_subset": null,
+      "n": 2
+    },
+    {
+      "construct": "route_knowledge",
+      "question_style": "concise",
+      "input": "seq",
+      "template_mode": "route_mc",
+      "diagnostic_subset": null,
+      "n": 4
+    },
+    {
+      "construct": "route_knowledge",
+      "question_style": "verbose",
+      "input": "seq",
+      "template_mode": "route_mc",
+      "diagnostic_subset": null,
+      "n": 4
+    }
+  ],
+  "items_version": "Round2/val/step6/items_v3",
+  "answer_format": "multiple_choice",
+  "note": "Multiple-choice items only, from the items_v3 generation. Two egocentric_encoding examples were removed from the seeded draw (one single-frame concise, one sequential verbose), leaving 48. Free-action diagnostics are excluded. survey_based_route_planning has no letter items. The item_ids list is the subset to run. Images stay in original order and resolution.",
+  "coverage": {
+    "by_construct": {
+      "egocentric_encoding": 8,
+      "invisible_displacement": 8,
+      "perspective_taking": 8,
+      "route_knowledge": 8,
+      "spatial_updating": 8,
+      "spatial_working_memory": 8
+    },
+    "by_question_style": {
+      "concise": 24,
+      "verbose": 24
+    },
+    "by_input": {
+      "single": 3,
+      "seq": 45
+    },
+    "by_n_frames": {
+      "1": 3,
+      "2": 1,
+      "3": 6,
+      "4": 2,
+      "5": 4,
+      "6": 2,
+      "7": 1,
+      "8": 1,
+      "11": 4,
+      "12": 2,
+      "17": 2,
+      "18": 3,
+      "20": 3,
+      "21": 2,
+      "24": 3,
+      "28": 2,
+      "29": 1,
+      "32": 6
+    },
+    "by_construct_template": {
+      "egocentric_encoding|None|None": 3,
+      "egocentric_encoding|recall_relation|None": 5,
+      "invisible_displacement|recall_direction|None": 8,
+      "perspective_taking|None|None": 8,
+      "route_knowledge|route_mc|None": 8,
+      "spatial_updating|None|None": 8,
+      "spatial_working_memory|heading_change|None": 4,
+      "spatial_working_memory|recall_count|None": 4
+    }
+  }
+}

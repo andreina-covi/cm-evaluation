@@ -33,7 +33,7 @@ BACKEND_KWARGS = {
         "local_dir",
     ),
     "openai": ("reasoning_effort", "timeout"),
-    "anthropic": ("thinking", "timeout"),
+    "anthropic": ("thinking", "effort", "timeout"),
 }
 
 
@@ -189,6 +189,12 @@ def validate_experiment_config(
 ) -> None:
     if cfg.provider not in PROVIDERS:
         raise ValueError(f"Unknown provider {cfg.provider!r}.")
+    # A mismatched pair would build an API client while skipping that API's checks.
+    for api in API_KEY_ENV:
+        if (cfg.provider == api) != (cfg.backend == api):
+            raise ValueError(
+                f"Backend {cfg.backend!r} does not match provider {cfg.provider!r}."
+            )
     if cfg.frame_selection != "all":
         raise ValueError(
             f"Unsupported frame_selection {cfg.frame_selection!r}; only 'all' is enabled."

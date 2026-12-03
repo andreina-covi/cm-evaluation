@@ -1,0 +1,20 @@
+# GPT-6.2 Astra. Model id verified 2026-11-29:
+# https://developers.openai.com/api/docs/models/gpt-6.2-astra
+# reasoning.effort "none" is rejected. medium is the documented starting effort.
+# max_output_tokens counts reasoning plus the answer. Prompts, frame order,
+# and image files are unchanged from the Qwen protocol (frame_selection: all).
+default_provider: openai
+
+evaluation:
+  frame_selection: all
+  max_frames: null
+
+providers:
+  openai:
+    backend: openai
+    model_id: gpt-6.2-astra
+    reasoning_effort: medium
+    timeout: 300
+    max_output_tokens_mcq: 8192
+    max_output_tokens_nav: 16384
+    max_new_tokens_smoke: 8192

@@ -73,3 +73,12 @@ def test_normalize_detects_legacy() -> None:
     out = normalize_eval_yaml({"model_id": "x", "dtype": "auto"})
     assert "providers" in out
     assert out["providers"]["local"]["model_id"] == "x"
+
+
+@pytest.mark.parametrize(
+    ("provider", "backend"),
+    [("local", "openai"), ("local", "anthropic"), ("openai", "anthropic"), ("openai", "qwen3_vl")],
+)
+def test_backend_must_match_api_provider(provider, backend) -> None:
+    with pytest.raises(ValueError, match="does not match"):
+        resolve_experiment_config({}, provider=provider, backend=backend, model_id="x")

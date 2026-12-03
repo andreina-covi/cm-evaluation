@@ -1,0 +1,19 @@
+# GPT-6.1 Terra. Model id verified 2026-11-29:
+# https://developers.openai.com/api/docs/models/gpt-6.1-terra
+# reasoning.effort supports none, low, medium (default), high, xhigh, and max.
+# medium matches the Astra pilot effort. Output cap includes reasoning tokens.
+default_provider: openai
+
+evaluation:
+  frame_selection: all
+  max_frames: null
+
+providers:
+  openai:
+    backend: openai
+    model_id: gpt-6.1-terra
+    reasoning_effort: medium
+    timeout: 300
+    max_output_tokens_mcq: 8192
+    max_output_tokens_nav: 16384
+    max_new_tokens_smoke: 8192

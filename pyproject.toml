@@ -23,14 +23,14 @@ local = [
     "huggingface_hub>=0.24",
 ]
 openai = [
-    "openai>=1.40",
+    "openai>=1.66",
 ]
 anthropic = [
-    "anthropic>=0.40",
+    "anthropic>=2.14",
 ]
 api = [
-    "openai>=1.40",
-    "anthropic>=0.40",
+    "openai>=1.66",
+    "anthropic>=2.14",
 ]
 dev = [
     "pytest>=7.0",

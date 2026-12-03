@@ -13,7 +13,11 @@ class _Block:
 
 class _Msg:
     content = [_Block("thinking", "secret"), _Block("text", "C")]
-    usage = SimpleNamespace(input_tokens=9, output_tokens=3)
+    usage = SimpleNamespace(
+        input_tokens=9,
+        output_tokens=3,
+        output_tokens_details=SimpleNamespace(thinking_tokens=2),
+    )
     stop_reason = "end_turn"
     id = "msg_1"
 
@@ -41,7 +45,9 @@ def test_anthropic_request_preserves_image_order(tmp_path, monkeypatch) -> None:
     b = tmp_path / "img_1.png"
     a.write_bytes(b"png")
     b.write_bytes(b"png")
-    runner = AnthropicRunner("claude-test", thinking={"type": "adaptive"})
+    runner = AnthropicRunner(
+        "claude-test", thinking={"type": "adaptive"}, effort="medium"
+    )
     result = runner.generate(
         [a, b],
         system="SYS",
@@ -50,10 +56,13 @@ def test_anthropic_request_preserves_image_order(tmp_path, monkeypatch) -> None:
     )
     assert result.text == "C"
     assert result.n_images == 2
+    assert result.output_tokens == 3
+    assert result.reasoning_tokens == 2
     assert result.finish_reason == "end_turn"
     assert captured["model"] == "claude-test"
     assert captured["system"] == "SYS"
     assert captured["thinking"] == {"type": "adaptive"}
+    assert captured["output_config"] == {"effort": "medium"}
     content = captured["messages"][0]["content"]
     texts = [block["text"] for block in content if block["type"] == "text"]
     images = [block for block in content if block["type"] == "image"]

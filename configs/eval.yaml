@@ -29,5 +29,6 @@ providers:
     backend: anthropic
     model_id: null
     thinking: null
+    effort: null
     max_tokens_mcq: 1024
     max_tokens_nav: 2048

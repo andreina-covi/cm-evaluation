@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ from cm_evaluation.items import (
     load_item_file,
     matches_frame_budget,
     resolve_image_path,
+    select_by_construct_and_frames,
 )
 from cm_evaluation.protocol import format_user_text, is_mcq, wrap_item_for_eval
 
@@ -49,6 +51,24 @@ def test_format_appends_options() -> None:
     assert wrap_item_for_eval(item)["question"] == item["question"]
 
 
+def test_class4_with_options_is_included_by_default(tiny_items_json, tmp_path: Path) -> None:
+    payload = json.loads(tiny_items_json.read_text())
+    route_mc = {
+        "item_id": "route-mc",
+        "construct": "route_knowledge",
+        "status": "ok",
+        "options": {"A": "turn left", "B": "turn right"},
+        "answer": "A",
+        "image_paths": ["frames/img_0.png"],
+        "context": {"template_mode": "route_mc"},
+    }
+    payload["items"] = [route_mc, payload["items"][-1]]
+    path = tmp_path / "items_route_mc.json"
+    path.write_text(json.dumps(payload))
+    rows = list(iter_items(path, include_class4=False))
+    assert {item["item_id"] for item in rows} == {"route-mc"}
+
+
 def test_is_mcq(tiny_items_json) -> None:
     items = {i["item_id"]: i for i in load_item_file(tiny_items_json)}
     assert is_mcq(items["tiny-ego-001"])
@@ -69,6 +89,34 @@ def test_frame_budget_filter() -> None:
     assert not matches_frame_budget(budgeted, 24)
     assert matches_frame_budget(shared, 32)
     assert not matches_frame_budget(shared, 16)
+
+
+def test_select_by_construct_and_frames() -> None:
+    items = [
+        {"item_id": "a1", "construct": "egocentric_encoding", "image_paths": ["a"]},
+        {"item_id": "a2", "construct": "egocentric_encoding", "image_paths": ["b"]},
+        {
+            "item_id": "a8",
+            "construct": "egocentric_encoding",
+            "image_paths": ["c"] * 8,
+        },
+        {
+            "item_id": "s1",
+            "construct": "spatial_working_memory",
+            "image_paths": ["d", "e"],
+        },
+        {
+            "item_id": "s2",
+            "construct": "spatial_working_memory",
+            "image_paths": ["f", "g"],
+        },
+    ]
+    one = select_by_construct_and_frames(items, 1)
+    assert [item["item_id"] for item in one] == ["a1", "a8", "s1"]
+    two = select_by_construct_and_frames(items, 2)
+    assert [item["item_id"] for item in two] == ["a1", "a2", "a8", "s1", "s2"]
+    with pytest.raises(ValueError):
+        select_by_construct_and_frames(items, 0)
 
 
 def test_resolve_image_path_against_frames_root(tmp_path: Path) -> None:

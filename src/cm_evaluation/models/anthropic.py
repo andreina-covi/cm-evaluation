@@ -61,6 +61,7 @@ class AnthropicRunner:
         model_id: str,
         *,
         thinking: Any = None,
+        effort: Optional[str] = None,
         timeout: Optional[float] = None,
     ) -> None:
         try:
@@ -74,6 +75,7 @@ class AnthropicRunner:
         self.client = Anthropic(**kwargs)
         self.model_id = model_id
         self.thinking = thinking
+        self.effort = effort
 
     def generate(
         self,
@@ -109,6 +111,8 @@ class AnthropicRunner:
         }
         if self.thinking:
             request["thinking"] = self.thinking
+        if self.effort:
+            request["output_config"] = {"effort": self.effort}
 
         def _call() -> Any:
             try:
@@ -120,6 +124,7 @@ class AnthropicRunner:
         message = call_with_retry(_call)
         latency = time.perf_counter() - started
         usage = getattr(message, "usage", None)
+        details = getattr(usage, "output_tokens_details", None)
         return GenerationResult(
             text=_extract_text(message),
             n_images=len(resolved),
@@ -129,9 +134,7 @@ class AnthropicRunner:
             backend=self.backend,
             input_tokens=_usage_field(usage, "input_tokens"),
             output_tokens=_usage_field(usage, "output_tokens"),
-            reasoning_tokens=_usage_field(
-                usage, "thinking_tokens", "reasoning_tokens"
-            ),
+            reasoning_tokens=_usage_field(details, "thinking_tokens"),
             latency_seconds=latency,
             finish_reason=getattr(message, "stop_reason", None),
             request_id=getattr(message, "id", None),
