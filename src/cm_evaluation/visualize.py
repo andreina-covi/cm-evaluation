@@ -1,16 +1,20 @@
 """Figures from ``evaluate`` run folders (``summary.json`` / ``predictions.jsonl``).
 
 Works on a single run directory (the four files from one evaluate) or a tree
-of later runs (``results/<model>/run_*/``).
+of later runs (``results/<provider>/<model>/run_*/``). With several models the
+top of ``output`` holds the cross-model comparison (see ``compare.py``) and each
+model gets its own subfolder of per-run figures.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any, Optional, Sequence
 
+from cm_evaluation.compare import select_runs, write_comparison
 from cm_evaluation.run import read_jsonl
 from cm_evaluation.stats import natural_key, summarize
 
@@ -93,7 +97,8 @@ def _confusion(records: list[dict[str, Any]]) -> list[list[int]]:
     return grid
 
 
-def write_figures(runs: list[dict[str, Any]], output_dir: Path) -> list[Path]:
+def write_run_figures(run: dict[str, Any], output_dir: Path) -> list[Path]:
+    """Figures for one run: accuracy breakdowns, confusion, letter counts."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -101,8 +106,8 @@ def write_figures(runs: list[dict[str, Any]], output_dir: Path) -> list[Path]:
 
     output_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
-    primary = runs[0]
-    summary = primary["summary"]
+    primary = run
+    summary = run["summary"]
 
     def _bar(path: Path, title: str, pairs: list[tuple[str, float, int]], xlabel: str) -> None:
         if not pairs:
@@ -111,7 +116,7 @@ def write_figures(runs: list[dict[str, Any]], output_dir: Path) -> list[Path]:
         values = [p[1] * 100 for p in pairs]
         fig, ax = plt.subplots(figsize=(max(8, 0.45 * len(labels)), 4.2))
         ax.bar(range(len(labels)), values, color="#4a6fa5")
-        ax.axhline(CHANCE_MCQ * 100, color="#888888", linestyle="--", linewidth=1, label="chance (25%)")
+        ax.axhline(CHANCE_MCQ * 100, color="#888888", linestyle="--", linewidth=1, label="chance (4 options)")
         ax.set_xticks(range(len(labels)))
         ax.set_xticklabels(labels, rotation=25, ha="right")
         ax.set_ylabel("Accuracy (%)")
@@ -241,39 +246,33 @@ def write_figures(runs: list[dict[str, Any]], output_dir: Path) -> list[Path]:
         plt.close(fig)
         written.append(path)
 
-    if len(runs) > 1:
-        constructs = sorted(
-            {name for run in runs for name in (run["summary"].get("by_construct") or {})}
-        )
-        if constructs:
-            fig, ax = plt.subplots(figsize=(9, 4.5))
-            n_run = len(runs)
-            width = 0.8 / n_run
-            for i, run in enumerate(runs):
-                block = run["summary"].get("by_construct") or {}
-                vals = [
-                    (block.get(c) or {}).get("accuracy") or 0.0
-                    for c in constructs
-                ]
-                xs = [j + (i - (n_run - 1) / 2) * width for j in range(len(constructs))]
-                ax.bar(xs, [v * 100 for v in vals], width, label=run["label"])
-            ax.axhline(CHANCE_MCQ * 100, color="#888888", linestyle="--", linewidth=1, label="chance (25%)")
-            ax.set_xticks(range(len(constructs)))
-            ax.set_xticklabels(constructs, rotation=25, ha="right")
-            ax.set_ylabel("Accuracy (%)")
-            ax.set_xlabel("Construct")
-            ax.set_ylim(0, 100)
-            ax.set_title("MCQ accuracy by construct across runs")
-            ax.legend(frameon=False, fontsize=8)
-            fig.tight_layout()
-            path = output_dir / "accuracy_by_construct_across_runs.png"
-            fig.savefig(path, dpi=140)
-            plt.close(fig)
-            written.append(path)
-
     return written
 
 
-def visualize(results: Sequence[str | Path], output: str | Path) -> list[Path]:
+def _slug(name: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("_") or "run"
+
+
+def write_figures(
+    runs: list[dict[str, Any]], output_dir: Path, *, all_runs: bool = False
+) -> list[Path]:
+    """One run: its figures in ``output_dir``. Several: comparison + one folder per model."""
+    output_dir = Path(output_dir)
+    if len(runs) == 1:
+        return write_run_figures(runs[0], output_dir)
+    chosen = select_runs(runs, all_runs=all_runs)
+    if not chosen:
+        return []
+    if len(chosen) == 1:
+        return write_run_figures(chosen[0], output_dir)
+    written = write_comparison(chosen, output_dir)
+    for run in chosen:
+        written.extend(write_run_figures(run, output_dir / "per_model" / _slug(run["model"])))
+    return written
+
+
+def visualize(
+    results: Sequence[str | Path], output: str | Path, *, all_runs: bool = False
+) -> list[Path]:
     runs = [load_run(path) for path in discover_run_dirs(results)]
-    return write_figures(runs, Path(output))
+    return write_figures(runs, Path(output), all_runs=all_runs)

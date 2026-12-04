@@ -90,6 +90,17 @@ python -m cm_evaluation visualize \
   --output /path/to/figures
 ```
 
+`visualize` takes one run folder or a parent of several (for example `<data-root>/results`, or the local and API results folders together). With one run it writes that run's figures. With several models it writes the comparison at the top of `--output` and each model's own figures under `per_model/<model>/`:
+
+- `compare_overall.png`: overall MCQ accuracy per model.
+- `compare_by_construct.png` and `compare_heatmap_construct.png`: accuracy by construct, as grouped bars and as a model × construct table with an overall column.
+- `compare_by_construct_x_frames.png`: one panel per construct, accuracy against the number of frames shown (binned 1, 2-4, 5-8, 9-16, 17-32, 33+).
+- `compare_by_question_style.png`: concise vs verbose.
+- `compare_error_modes.png`: which distractor type each model picks when it is wrong.
+- `comparison_*.csv`: the numbers behind each figure (n, correct, accuracy, 95% Wilson interval, chance).
+
+Error bars are 95% Wilson intervals; with 8 items per construct they are wide, so read small differences with care. Chance is `1 / number of options` averaged over each cell's items (egocentric items have 3 options). Runs with no scored answer are skipped. When a model has several usable runs the latest is used; `--all-runs` keeps every run as its own series.
+
 Frame selection is `all` (every original frame, original order). Other strategies are not enabled. Each item is one independent request; there is no chat history across items.
 
 Class-4 items with options (`route_knowledge` route questions, and survey items when they have options) are included with the other multiple-choice items and letter-matched. `--include-class4` adds the free-action diagnostic (`context.diagnostic_subset: free_action`, empty options). That subset needs `context.nav_graph_path` (resolved against `--frames-root` when relative) and is reported under `free_action` in `summary.json`, not as a letter score.

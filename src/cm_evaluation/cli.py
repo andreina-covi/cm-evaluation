@@ -399,7 +399,7 @@ def cmd_visualize(ns: argparse.Namespace) -> int:
     from cm_evaluation.visualize import visualize
 
     try:
-        written = visualize(ns.results, ns.output)
+        written = visualize(ns.results, ns.output, all_runs=ns.all_runs)
     except FileNotFoundError as exc:
         print(str(exc), file=sys.stderr)
         return 2
@@ -519,7 +519,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_viz = sub.add_parser(
         "visualize",
-        help="Write accuracy and confusion figures from evaluate run folders",
+        help="Figures from evaluate run folders; with several models, a by-construct comparison",
     )
     p_viz.add_argument(
         "--results",
@@ -533,7 +533,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         type=Path,
         required=True,
-        help="Directory for PNG figures.",
+        help="Directory for PNG figures and comparison CSVs.",
+    )
+    p_viz.add_argument(
+        "--all-runs",
+        action="store_true",
+        help="Compare every run, not only the latest usable run per model.",
     )
     p_viz.set_defaults(func=cmd_visualize)
     return parser
