@@ -143,3 +143,51 @@ def test_resume_with_other_items_is_rejected(created, evaluate_args, tmp_path) -
     assert main(args) == 2
     assert len(created["calls"]) == 1
     assert (tmp_path / "run" / "config.json").read_text() == before
+
+
+def _without_data_root(args: list[str]) -> list[str]:
+    i = args.index("--data-root")
+    return args[:i] + args[i + 2 :]
+
+
+def test_api_runs_with_results_root_only(created, evaluate_args, monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "fake")
+    results = tmp_path / "api-results"
+    args = [*_without_data_root(evaluate_args), "--results-root", str(results),
+            *_api("openai"), "--allow-paid-api"]
+    assert main(args) == 0
+    configs = list(results.rglob("config.json"))
+    assert len(configs) == 1
+    assert configs[0].parent.parent == results / "openai" / "m-test"
+    assert json.loads(configs[0].read_text())["data_root"] is None
+    assert not (tmp_path / "data").exists()
+
+
+def test_api_run_does_not_create_weight_folders(created, evaluate_args, monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "fake")
+    assert main([*evaluate_args, *_api("openai"), "--allow-paid-api"]) == 0
+    assert (tmp_path / "data" / "results").is_dir()
+    assert not (tmp_path / "data" / "models").exists()
+
+
+def test_api_needs_a_results_location(created, evaluate_args, capsys) -> None:
+    assert main([*_without_data_root(evaluate_args), *_api("openai")]) == 2
+    assert "--data-root or --results-root" in capsys.readouterr().err
+    assert created["runners"] == 0
+
+
+def test_local_needs_data_root(created, evaluate_args, tmp_path, capsys) -> None:
+    args = [*_without_data_root(evaluate_args), "--results-root", str(tmp_path / "r")]
+    assert main(args) == 2
+    assert "Local models need --data-root" in capsys.readouterr().err
+    assert created["runners"] == 0
+
+
+def test_api_smoke_needs_no_paths(created, monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "fake")
+    image = tmp_path / "a.png"
+    image.write_bytes(b"png")
+    args = ["smoke", "--images", str(image), "--question", "Q", *_api("openai"),
+            "--allow-paid-api"]
+    assert main(args) == 0
+    assert created["calls"] == ["Q"]

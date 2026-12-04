@@ -49,3 +49,14 @@ def test_pin_hf_env_keep(monkeypatch, tmp_path: Path) -> None:
     paths = resolve_paths(data_root=tmp_path / "eval-data")
     applied = pin_hf_env(paths)
     assert applied["HF_HOME"] == "/kept/hf"
+
+
+def test_resolve_paths_results_only(tmp_path: Path) -> None:
+    paths = resolve_paths(results_root=tmp_path / "results")
+    assert paths.data_root is None
+    assert paths.hf_home is None
+    assert paths.results_root == (tmp_path / "results").resolve()
+    paths.ensure_layout(models=False)
+    assert paths.results_root.is_dir()
+    with pytest.raises(ValueError, match="--data-root"):
+        pin_hf_env(paths)

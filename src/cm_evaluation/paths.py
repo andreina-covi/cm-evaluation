@@ -2,6 +2,9 @@
 
 Nothing is machine-specific. Callers pass roots into ``resolve_paths`` or the
 CLI (same style as cm-benchmark: ``--csv_path_folder``, ``--output_path``).
+
+``data_root`` holds local model weights and, unless ``results_root`` is given,
+results. API models download nothing, so they only need a results location.
 """
 
 from __future__ import annotations
@@ -23,14 +26,16 @@ QWEN3_VL_8B_DISK_GB = 18.0
 
 @dataclass(frozen=True)
 class EvalPaths:
-    data_root: Path
-    hf_home: Path
-    hf_hub_cache: Path
+    data_root: Optional[Path]
+    hf_home: Optional[Path]
+    hf_hub_cache: Optional[Path]
     results_root: Path
     frames_root: Optional[Path] = None
 
     @property
     def models_root(self) -> Path:
+        if self.data_root is None:
+            raise ValueError("Local models need --data-root (where weights are stored).")
         return self.data_root / "models"
 
     def snapshot_dir(self, model_id: str) -> Path:
@@ -38,18 +43,17 @@ class EvalPaths:
         slug = model_id.replace("/", "--")
         return self.models_root / "snapshots" / slug
 
-    def ensure_layout(self) -> None:
-        for path in (
-            self.data_root,
-            self.models_root,
-            self.hf_home,
-            self.hf_hub_cache,
-            self.results_root,
-        ):
-            path.mkdir(parents=True, exist_ok=True)
+    def ensure_layout(self, *, models: bool = True) -> None:
+        """Create the results folder, and the weight folders when ``models``."""
+        dirs: list[Optional[Path]] = [self.results_root]
+        if models:
+            dirs = [self.data_root, self.models_root, self.hf_home, self.hf_hub_cache, *dirs]
+        for path in dirs:
+            if path is not None:
+                path.mkdir(parents=True, exist_ok=True)
 
     def disk_usage(self) -> dict[str, float]:
-        probe = self.data_root
+        probe = self.data_root or self.results_root
         while not probe.exists() and probe.parent != probe:
             probe = probe.parent
         usage = shutil.disk_usage(probe)
@@ -68,30 +72,34 @@ def _as_path(value: str | Path | None) -> Optional[Path]:
 
 def resolve_paths(
     *,
-    data_root: str | Path,
+    data_root: str | Path | None = None,
     frames_root: str | Path | None = None,
     results_root: str | Path | None = None,
     hf_home: str | Path | None = None,
 ) -> EvalPaths:
     """Build path layout from caller-supplied roots.
 
-    ``data_root`` is required. Other roots default under it:
+    Pass ``data_root``, ``results_root``, or both. Other roots default under
+    ``data_root``:
 
     - ``hf_home`` → ``<data_root>/models/hf``
     - ``results_root`` → ``<data_root>/results``
+
+    Without ``data_root`` there is no weight cache: fine for API models only.
     """
     root = _as_path(data_root)
-    if root is None:
-        raise ValueError("data_root is required")
-    root = root.resolve()
+    results = _as_path(results_root)
+    if root is None and results is None:
+        raise ValueError("Pass --data-root or --results-root.")
+    root = root.resolve() if root is not None else None
     frames = _as_path(frames_root)
-    hf = _as_path(hf_home) or (root / "models" / "hf")
-    results = _as_path(results_root) or (root / "results")
-    hf = hf.resolve()
+    hf = _as_path(hf_home) or (root / "models" / "hf" if root is not None else None)
+    results = results or (root / "results")  # type: ignore[operator]
+    hf = hf.resolve() if hf is not None else None
     return EvalPaths(
         data_root=root,
         hf_home=hf,
-        hf_hub_cache=(hf / "hub").resolve(),
+        hf_hub_cache=(hf / "hub").resolve() if hf is not None else None,
         results_root=results.resolve(),
         frames_root=frames.resolve() if frames is not None else None,
     )
@@ -104,6 +112,8 @@ def pin_hf_env(paths: EvalPaths) -> dict[str, str]:
     ``CM_EVAL_KEEP_HF_ENV=1``.
     """
     applied: dict[str, str] = {}
+    if paths.hf_home is None or paths.hf_hub_cache is None:
+        raise ValueError("Local models need --data-root (where weights are stored).")
     if os.environ.get(ENV_KEEP_HF_ENV) == "1":
         for key in ("HF_HOME", "HF_HUB_CACHE", "TRANSFORMERS_CACHE", "HUGGINGFACE_HUB_CACHE"):
             if key in os.environ:

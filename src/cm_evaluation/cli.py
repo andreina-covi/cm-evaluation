@@ -33,12 +33,18 @@ class ConfigError(Exception):
     """Bad --config or model flags; reported without a traceback."""
 
 
-def _add_data_root(parser: argparse.ArgumentParser) -> None:
+def _add_data_root(parser: argparse.ArgumentParser, *, required: bool = True) -> None:
     parser.add_argument(
         "--data-root",
         type=Path,
-        required=True,
-        help="Directory for model weights (HF cache) and, unless overridden, results.",
+        required=required,
+        default=None,
+        help=(
+            "Directory for local model weights (HF cache) and, unless --results-root "
+            "is given, results."
+            + ("" if required else " Required for local models; API models only need "
+               "a results location (--data-root or --results-root).")
+        ),
     )
     parser.add_argument(
         "--results-root",
@@ -96,6 +102,24 @@ def _add_paid_api_flag(parser: argparse.ArgumentParser) -> None:
 
 
 def _paths_from_ns(ns: argparse.Namespace):
+    """Raises ``ConfigError`` when neither --data-root nor --results-root is given."""
+    try:
+        return _resolve_ns_paths(ns)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
+
+
+def _local_needs_data_root(cfg, ns: argparse.Namespace) -> bool:
+    if cfg.provider == "local" and ns.data_root is None:
+        print(
+            "Local models need --data-root: it is where the weights are stored.",
+            file=sys.stderr,
+        )
+        return False
+    return True
+
+
+def _resolve_ns_paths(ns: argparse.Namespace):
     return resolve_paths(
         data_root=ns.data_root,
         frames_root=getattr(ns, "frames_root", None),
@@ -222,10 +246,13 @@ def cmd_download_model(ns: argparse.Namespace) -> int:
 
 
 def cmd_smoke(ns: argparse.Namespace) -> int:
-    paths = _paths_from_ns(ns)
-    paths.ensure_layout()
     cfg = _experiment_from_ns(ns)
+    if not _local_needs_data_root(cfg, ns):
+        return 2
     if cfg.provider == "local":
+        # smoke writes no results: only a local model touches the disk.
+        paths = _paths_from_ns(ns)
+        paths.ensure_layout()
         pin_hf_env(paths)
     images = [Path(p) for p in ns.images]
     missing = [p for p in images if not p.is_file()]
@@ -264,10 +291,12 @@ def parse_constructs(raw: Optional[Sequence[str]]) -> Optional[set[str]]:
 
 
 def cmd_evaluate(ns: argparse.Namespace) -> int:
-    paths = _paths_from_ns(ns)
-    paths.ensure_layout()
     cfg = _experiment_from_ns(ns)
+    if not _local_needs_data_root(cfg, ns):
+        return 2
+    paths = _paths_from_ns(ns)
     if cfg.provider == "local":
+        paths.ensure_layout()
         pin_hf_env(paths)
     item_sources = list(ns.items)
     missing = [p for p in item_sources if not Path(p).exists()]
@@ -303,7 +332,8 @@ def cmd_evaluate(ns: argparse.Namespace) -> int:
         "item_ids": None,
         "include_class4": ns.include_class4,
         "frame_budget": ns.frame_budget,
-        "data_root": str(paths.data_root),
+        "data_root": str(paths.data_root) if paths.data_root else None,
+        "results_root": str(paths.results_root),
         "frames_root": str(paths.frames_root) if paths.frames_root else None,
     }
     items = list(
@@ -438,7 +468,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_dl.set_defaults(func=cmd_download_model)
 
     p_smoke = sub.add_parser("smoke", help="Sequential images + one spatial question (no item JSON)")
-    _add_data_root(p_smoke)
+    _add_data_root(p_smoke, required=False)
     _add_model_flags(p_smoke)
     p_smoke.add_argument("--images", nargs="+", required=True)
     p_smoke.add_argument("--question", required=True)
@@ -447,7 +477,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_smoke.set_defaults(func=cmd_smoke)
 
     p_eval = sub.add_parser("evaluate", help="Score frozen items; write JSONL + per-construct stats")
-    _add_data_root(p_eval)
+    _add_data_root(p_eval, required=False)
     _add_frames_root(p_eval)
     _add_model_flags(p_eval)
     p_eval.add_argument(

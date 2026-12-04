@@ -46,7 +46,7 @@ pip install -e /path/to/cm-benchmark
 
 ## Commands
 
-`--data-root` is the directory for model weights (local) and run outputs. `--items` is the cm-benchmark `generate_items` output. `--frames-root` is the episode image root. Provider defaults to `local` / Qwen3-VL-8B-Instruct.
+`--data-root` is the directory for local model weights (`models/hf/`) and, by default, run outputs (`results/`). It is required for local models only. API models download nothing: give them `--data-root` or just `--results-root` (where runs are written). `--results-root` also overrides `<data-root>/results` for local runs. `--items` is the cm-benchmark `generate_items` output. `--frames-root` is the episode image root. Provider defaults to `local` / Qwen3-VL-8B-Instruct.
 
 ```bash
 python -m cm_evaluation print-paths \
@@ -124,7 +124,7 @@ Class-4 items with options (`route_knowledge` route questions, and survey items 
 ```text
 <data-root>/
   models/hf/                              # local model cache
-  results/<provider>/<model>/run_*/       # predictions.jsonl, summary.json, by_construct.csv, by_construct_x_n_frames.csv
+  results/<provider>/<model>/run_*/       # (or --results-root) predictions.jsonl, summary.json, by_construct.csv, by_construct_x_n_frames.csv
 ```
 
 Interrupted runs resume from `predictions.jsonl`. Successful items are not repeated. Failed API calls are retried on the next start. Truncated answers are scored and not repeated. `--run-dir` must match provider, backend, model_id, frame budget, `--per-cell`, the `--item-ids` selection, and thinking/effort settings. `--no-resume` skips that check and sends (and bills) every item again.
@@ -139,12 +139,14 @@ Without `--allow-paid-api` this shows the workload and sends nothing:
 
 ```bash
 python -m cm_evaluation evaluate \
-  --data-root /path/to/eval-data \
+  --results-root /path/to/results \
   --items /path/to/items_v3 \
   --frames-root /path/to/navigation \
   --config configs/pilot/gpt-6.1-terra.yaml \
   --item-ids configs/pilot/smoke_ids.json
 ```
+
+Use the same `--results-root` as `<data-root>/results` of your local runs if you want one `visualize` call to compare them.
 
 Add `--allow-paid-api` to run it, then use `selection.json` for the full pilot. A retried request that timed out may still be billed by the provider.
 
