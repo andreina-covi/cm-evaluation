@@ -1,4 +1,4 @@
-"""CLI: print-paths, download-model, smoke, evaluate, visualize.
+"""CLI: print-paths, download-model, smoke, evaluate, select-items, visualize.
 
 Paths are always passed on the command (cm-benchmark style). There are no
 machine-specific defaults.
@@ -425,6 +425,49 @@ def _print_cell_selection(items: list[dict], *, pool: int, per_cell: int) -> Non
         print(f"  {construct}  n_frames={n_frames}  n={count}")
 
 
+def cmd_select_items(ns: argparse.Namespace) -> int:
+    """Write selection.json and smoke_ids.json drawn from the items on this machine."""
+    from cm_evaluation.items import item_n_frames, iter_items
+    from cm_evaluation.pilot import PILOT_SEED, select_pilot_items, selection_manifest
+
+    missing = [p for p in ns.items if not Path(p).exists()]
+    if missing:
+        print(f"No items at {missing[0]}.", file=sys.stderr)
+        return 2
+    items = list(iter_items(list(ns.items)))
+    if not items:
+        print(f"No ok items under {ns.items}", file=sys.stderr)
+        return 2
+    seed = PILOT_SEED if ns.seed is None else ns.seed
+    shortfalls: list[str] = []
+    try:
+        selected = select_pilot_items(items, seed=seed, strict=ns.strict, shortfalls=shortfalls)
+    except ValueError as exc:
+        print(f"{exc} Drop --strict to take what is available.", file=sys.stderr)
+        return 2
+    if not selected:
+        print("No item matches the pilot quotas.", file=sys.stderr)
+        return 2
+    manifest = selection_manifest(selected, seed=seed)
+    manifest["items"] = [str(p) for p in ns.items]
+    out = Path(ns.output)
+    out.mkdir(parents=True, exist_ok=True)
+    selection_path = out / "selection.json"
+    smoke_path = out / "smoke_ids.json"
+    selection_path.write_text(json.dumps(manifest, indent=2) + "\n")
+    smoke_path.write_text(json.dumps({"item_ids": manifest["smoke_item_ids"]}, indent=2) + "\n")
+
+    by_id = {str(item.get("item_id")): item for item in selected}
+    print(f"read {len(items)} items, selected {len(selected)} (seed {seed})")
+    for note in shortfalls:
+        print(f"  short: {note}")
+    print(f"{selection_path}")
+    print(f"{smoke_path}")
+    for item_id in manifest["smoke_item_ids"]:
+        print(f"  smoke: {item_id} ({item_n_frames(by_id[item_id])} frames)")
+    return 0
+
+
 def cmd_visualize(ns: argparse.Namespace) -> int:
     from cm_evaluation.visualize import visualize
 
@@ -546,6 +589,32 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--no-resume", action="store_true")
     _add_paid_api_flag(p_eval)
     p_eval.set_defaults(func=cmd_evaluate)
+
+    p_sel = sub.add_parser(
+        "select-items",
+        help="Draw the pilot subset (selection.json) and smoke list (smoke_ids.json) from local items",
+    )
+    p_sel.add_argument(
+        "--items",
+        type=Path,
+        nargs="+",
+        required=True,
+        metavar="PATH",
+        help="Items JSON, scene folder, or root of scene folders (same as evaluate).",
+    )
+    p_sel.add_argument(
+        "--output",
+        type=Path,
+        required=True,
+        help="Folder for selection.json and smoke_ids.json.",
+    )
+    p_sel.add_argument("--seed", type=int, default=None, help="Random seed (default: the pilot seed).")
+    p_sel.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail if any construct has fewer items than its quota (default: take what exists).",
+    )
+    p_sel.set_defaults(func=cmd_select_items)
 
     p_viz = sub.add_parser(
         "visualize",

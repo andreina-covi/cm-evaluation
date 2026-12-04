@@ -136,3 +136,30 @@ def test_committed_pilot_files_agree() -> None:
             model_id=model,
         )
         assert cost["total_usd"] == pytest.approx(row["total_usd_at_cap"], abs=0.011)
+
+
+def test_lenient_draw_takes_what_exists() -> None:
+    items = [i for i in _pool() if i["construct"] != "route_knowledge"]
+    with pytest.raises(ValueError):
+        select_pilot_items(items)
+    notes: list[str] = []
+    drawn = select_pilot_items(items, strict=False, shortfalls=notes)
+    assert len(drawn) == 50 - 8
+    assert len(notes) == 2 and all("route_knowledge" in n for n in notes)
+
+
+def test_select_items_cli_writes_both_files(tmp_path) -> None:
+    from cm_evaluation.cli import main
+
+    items_path = tmp_path / "items.json"
+    pool = [{**item, "options": {"A": "a", "B": "b", "C": "c", "D": "d"}} for item in _pool()]
+    items_path.write_text(json.dumps(pool))
+    out = tmp_path / "server"
+    assert main(["select-items", "--items", str(items_path), "--output", str(out)]) == 0
+    selection = load_item_id_list(out / "selection.json")
+    smoke = load_item_id_list(out / "smoke_ids.json")
+    assert len(selection) == 50
+    assert len(smoke) == 2 and set(smoke) <= set(selection)
+    again = tmp_path / "again"
+    assert main(["select-items", "--items", str(items_path), "--output", str(again)]) == 0
+    assert load_item_id_list(again / "selection.json") == selection

@@ -48,7 +48,20 @@ Each model has a settings file in `configs/pilot/`. You choose the model with `-
 - `configs/pilot/smoke_ids.json`: 2 items, for a quick test.
 - `configs/pilot/selection.json`: the 48-item pilot (8 per construct).
 
-These lists use item ids from `Round2/val/step6/items_v3`. If your items were generated elsewhere, check in step 1 that all ids are found. Otherwise use `--per-cell N` instead of `--item-ids` ([evaluate-options.md](evaluate-options.md)).
+These lists use item ids from `Round2/val/step6/items_v3`. If your items were generated elsewhere (for example on a server), create new lists from those items:
+
+```bash
+python -m cm_evaluation select-items \
+  --items /path/to/items_v3 \
+  --output configs/pilot/server
+```
+
+This writes `configs/pilot/server/selection.json` and `configs/pilot/server/smoke_ids.json`, using the same rules and seed as the original pilot:
+
+- `selection.json`: 8 items per construct (10 for egocentric encoding, so 50 in total), half concise and half verbose, mixing short and long frame sequences. The original pilot has 48 because two items were removed by hand.
+- `smoke_ids.json`: 2 items from that selection: one with a single frame and the one with the most frames.
+
+The same items always give the same lists. If some construct has fewer items than needed, it takes what exists and prints a `short:` line; add `--strict` to stop instead. Then use `--item-ids configs/pilot/server/smoke_ids.json` (or `selection.json`) in the steps below.
 
 ## Where results go
 

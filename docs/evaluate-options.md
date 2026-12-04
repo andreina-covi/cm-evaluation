@@ -19,7 +19,7 @@ Without any of these options, every item under `--items` is evaluated.
 | Option | What it does |
 |---|---|
 | `--per-cell N` | Keeps up to N items for each construct and each frame count. Prints the selection before running. |
-| `--item-ids FILE` | Runs exactly the ids in a JSON list, in that order. Cannot be combined with `--per-cell`. |
+| `--item-ids FILE` | Runs exactly the ids in a JSON list, in that order. Cannot be combined with `--per-cell`. Create such lists with `select-items` ([paid-models.md](paid-models.md#choosing-the-items)). |
 | `--constructs A B` | Only these constructs, for example `perspective_taking spatial_updating`. |
 | `--frame-budget N` | Only items whose frame budget list includes N. |
 | `--limit N` | At most N items, applied last. |

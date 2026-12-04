@@ -129,8 +129,14 @@ def select_pilot_items(
     *,
     seed: int = PILOT_SEED,
     quotas: Sequence[tuple[Any, ...]] = PILOT_QUOTAS,
+    strict: bool = True,
+    shortfalls: Optional[list[str]] = None,
 ) -> list[dict[str, Any]]:
-    """Draw the pilot subset. Same seed and item ids always return the same items."""
+    """Draw the pilot subset. Same seed and item ids always return the same items.
+
+    With ``strict=False`` a quota with too few items takes all it has, and a
+    note is appended to ``shortfalls`` instead of raising.
+    """
     ok = [item for item in items if item.get("status") == "ok"]
     groups: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
     for item in ok:
@@ -141,7 +147,13 @@ def select_pilot_items(
         *key, n = quota
         pool = groups.get(tuple(key), [])
         if len(pool) < int(n):
-            raise ValueError(f"Quota {key} needs {n}, found {len(pool)}.")
+            if strict:
+                raise ValueError(f"Quota {key} needs {n}, found {len(pool)}.")
+            if shortfalls is not None:
+                shortfalls.append(f"{' / '.join(str(k) for k in key if k)}: wanted {n}, found {len(pool)}")
+            n = len(pool)
+        if int(n) == 0:
+            continue
         selected.extend(_draw(pool, int(n), rng))
     return [item for item in selected if item.get("item_id") not in PILOT_EXCLUDED_IDS]
 
