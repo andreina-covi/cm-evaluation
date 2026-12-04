@@ -29,7 +29,6 @@ CLAUDE.local.md
 .DS_Store
 
 # Item lists drawn from the items on each machine (select-items)
-configs/pilot/generated/
 configs/pilot/selection.json
 configs/pilot/smoke_ids.json
 

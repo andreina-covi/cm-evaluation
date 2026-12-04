@@ -6,16 +6,17 @@ import yaml
 from cm_evaluation.config import resolve_experiment_config
 from cm_evaluation.paths import REPO_ROOT, load_eval_config
 from cm_evaluation.pilot import (
+    DEFAULT_PER_CONSTRUCT,
     MODEL_PRICES_USD_PER_MTOK,
-    PILOT_EXCLUDED_IDS,
     PILOT_QUOTAS,
     PILOT_SEED,
     anthropic_image_tokens,
     estimate_cost,
     load_item_id_list,
     openai_image_tokens,
-    select_pilot_items,
+    select_items,
     selection_manifest,
+    split_quota,
     take_item_ids,
 )
 
@@ -41,22 +42,57 @@ def _pool() -> list[dict]:
     return items
 
 
-def test_pilot_subset_is_stable_and_covers_quotas() -> None:
+def _per_construct(items: list[dict]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for item in items:
+        counts[item["construct"]] = counts.get(item["construct"], 0) + 1
+    return counts
+
+
+def test_default_selection_is_stable_and_balanced() -> None:
     items = _pool()
-    first = select_pilot_items(items, seed=PILOT_SEED)
-    second = select_pilot_items(items, seed=PILOT_SEED)
+    first = select_items(items, seed=PILOT_SEED)
+    second = select_items(items, seed=PILOT_SEED)
     assert [item["item_id"] for item in first] == [item["item_id"] for item in second]
-    expected = sum(row[-1] for row in PILOT_QUOTAS)
-    assert len(first) == expected == 50
+    assert DEFAULT_PER_CONSTRUCT == 8
+    assert set(_per_construct(first).values()) == {8}
+    assert len(first) == 48
     styles = [item["question_style"] for item in first]
-    assert styles.count("concise") == 25
-    assert styles.count("verbose") == 25
+    assert styles.count("concise") == styles.count("verbose") == 24
     assert any(len(item["image_paths"]) == 1 for item in first)
     assert any(len(item["image_paths"]) > 1 for item in first)
     manifest = selection_manifest(first)
     assert manifest["smoke_item_ids"]
-    assert manifest["include_class4"] is False
+    assert manifest["per_construct"] == 8
     assert manifest["item_ids"] == [item["item_id"] for item in first]
+
+
+def test_per_construct_sets_the_count() -> None:
+    picked = select_items(_pool(), per_construct=3)
+    assert set(_per_construct(picked).values()) == {3}
+    assert len(picked) == 18
+
+
+def test_split_quota_follows_weights() -> None:
+    assert split_quota(8, [2, 2, 3, 3]) == [2, 2, 2, 2]
+    assert split_quota(10, [2, 2, 3, 3]) == [2, 2, 3, 3]
+    assert split_quota(5, [2, 2, 3, 3]) == [1, 1, 2, 1]
+    assert split_quota(1, [4, 4]) == [1, 0]
+
+
+def test_short_row_borrows_from_its_construct() -> None:
+    items = [
+        item
+        for item in _pool()
+        if not (
+            item["construct"] == "egocentric_encoding"
+            and len(item["image_paths"]) == 1
+            and item["question_style"] == "concise"
+            and not item["item_id"].endswith("-0")
+        )
+    ]
+    picked = select_items(items)
+    assert _per_construct(picked)["egocentric_encoding"] == 8
 
 
 def test_take_item_ids_preserves_order() -> None:
@@ -85,19 +121,10 @@ def test_image_token_estimates_for_episode_frames() -> None:
 
 def test_draw_uses_the_seed() -> None:
     items = _pool()
-    other = select_pilot_items(items, seed=PILOT_SEED + 1)
+    other = select_items(items, seed=PILOT_SEED + 1)
     assert [item["item_id"] for item in other] != [
-        item["item_id"] for item in select_pilot_items(items, seed=PILOT_SEED)
+        item["item_id"] for item in select_items(items, seed=PILOT_SEED)
     ]
-
-
-def test_excluded_ids_are_removed_after_the_draw() -> None:
-    items = _pool()
-    drawn = select_pilot_items(items)
-    target = drawn[0]
-    target["item_id"] = sorted(PILOT_EXCLUDED_IDS)[0]
-    quota = (target["construct"], target["question_style"], "single", None, None, 1)
-    assert select_pilot_items([target], quotas=[quota]) == []
 
 
 def test_item_id_list_formats(tmp_path) -> None:
@@ -115,7 +142,7 @@ def test_item_id_list_formats(tmp_path) -> None:
 def test_committed_pilot_files_agree() -> None:
     folder = REPO_ROOT / "configs" / "pilot"
     n_items = json.loads((folder / "cost_estimate.json").read_text())["subset"]["n_items"]
-    assert n_items == sum(row[-1] for row in PILOT_QUOTAS) - len(PILOT_EXCLUDED_IDS)
+    assert n_items == DEFAULT_PER_CONSTRUCT * len({row[0] for row in PILOT_QUOTAS})
     prices = yaml.safe_load((folder / "pricing.yaml").read_text())["models"]
     assert {
         model: {"input": row["input_usd_per_mtok"], "output": row["output_usd_per_mtok"]}
@@ -136,31 +163,37 @@ def test_committed_pilot_files_agree() -> None:
         assert cost["total_usd"] == pytest.approx(row["total_usd_at_cap"], abs=0.011)
 
 
-def test_lenient_draw_takes_what_exists() -> None:
+def test_missing_construct_is_reported_or_rejected() -> None:
     items = [i for i in _pool() if i["construct"] != "route_knowledge"]
-    with pytest.raises(ValueError):
-        select_pilot_items(items)
+    with pytest.raises(ValueError, match="route_knowledge"):
+        select_items(items, strict=True)
     notes: list[str] = []
-    drawn = select_pilot_items(items, strict=False, shortfalls=notes)
-    assert len(drawn) == 50 - 8
-    assert len(notes) == 2 and all("route_knowledge" in n for n in notes)
+    picked = select_items(items, shortfalls=notes)
+    assert len(picked) == 40
+    assert notes == ["route_knowledge: wanted 8, found 0"]
 
 
-def test_select_items_cli_writes_both_files(tmp_path) -> None:
-    from cm_evaluation.cli import main
+def test_select_items_cli(tmp_path) -> None:
+    from cm_evaluation.cli import build_parser, main
 
-    items_path = tmp_path / "items.json"
     pool = [{**item, "options": {"A": "a", "B": "b", "C": "c", "D": "d"}} for item in _pool()]
+    items_path = tmp_path / "items.json"
     items_path.write_text(json.dumps(pool))
-    out = tmp_path / "server"
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["select-items", "--items", str(items_path)])
+
+    out = tmp_path / "lists"
     assert main(["select-items", "--items", str(items_path), "--output", str(out)]) == 0
     selection = load_item_id_list(out / "selection.json")
     smoke = load_item_id_list(out / "smoke_ids.json")
-    assert len(selection) == 50
+    assert len(selection) == 48
     assert len(smoke) == 2 and set(smoke) <= set(selection)
-    again = tmp_path / "again"
-    assert main(["select-items", "--items", str(items_path), "--output", str(again)]) == 0
-    assert load_item_id_list(again / "selection.json") == selection
+
+    small = tmp_path / "small"
+    args = ["select-items", "--items", str(items_path), "--output", str(small), "--per-construct", "2"]
+    assert main(args) == 0
+    assert len(load_item_id_list(small / "selection.json")) == 12
+    assert main([*args[:-1], "0"]) == 2
 
 
 def test_example_id_list_selects_items_in_order(tiny_items_json) -> None:

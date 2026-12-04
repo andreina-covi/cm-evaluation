@@ -45,20 +45,22 @@ Each model has a settings file in `configs/pilot/`. You choose the model with `-
 
 ## Choosing the items
 
-Item ids depend on the items each machine has, so create the lists from your own items first:
+Item ids depend on the items each machine has, so create the lists from your own items first. Write them to any folder you like:
 
 ```bash
-python -m cm_evaluation select-items --items /path/to/items_v3
+python -m cm_evaluation select-items \
+  --items /path/to/items_v3 \
+  --output /path/to/lists
 ```
 
-This writes two files in `configs/pilot/generated/` (ignored by git), using the same rules and seed as the original pilot:
+This writes two files in `/path/to/lists`:
 
-- `selection.json`: 8 items per construct (10 for egocentric encoding, so 50 in total), half concise and half verbose, mixing short and long frame sequences. The original pilot has 48 because two items were removed by hand.
-- `smoke_ids.json`: 2 items from that selection: one with a single frame and the one with the most frames.
+- `selection.json`: 8 items per construct by default (48 for the 6 constructs). Change it with `--per-construct N`, for example `--per-construct 20` for 120 items.
+- `smoke_ids.json`: 2 items from that selection, for a quick test: one with a single frame and the one with the most frames.
 
-The same items always give the same lists. If some construct has fewer items than needed, it takes what exists and prints a `short:` line; add `--strict` to stop instead. Use `--output FOLDER` to write them somewhere else.
+Within each construct the items are split evenly between concise and verbose questions, keep each question type's share, and mix short and long frame sequences. The same items and the same N always give the same lists; `--seed` changes the draw.
 
-The cost estimate in `configs/pilot/cost_estimate.json` was computed for the original 48-item pilot (items from `Round2/val/step6/items_v3`).
+If a construct has fewer than N items, it takes what exists and prints a `short:` line. Add `--strict` to stop instead.
 
 ## Where results go
 
@@ -80,14 +82,14 @@ To compare paid models with local Qwen runs in one plot, use the same folder as 
      --items /path/to/items_v3 \
      --frames-root /path/to/nav \
      --config configs/pilot/gpt-6.1-terra.yaml \
-     --item-ids configs/pilot/generated/smoke_ids.json
+     --item-ids /path/to/lists/smoke_ids.json
    ```
 
    It prints the number of items and images it would send.
 
 2. Smoke test with 2 items (a few cents): add `--allow-paid-api` to the same command.
 
-3. Full pilot. Use `selection.json` and `--allow-paid-api`:
+3. Full run. Use `selection.json` and `--allow-paid-api`:
 
    ```bash
    python -m cm_evaluation evaluate \
@@ -95,7 +97,7 @@ To compare paid models with local Qwen runs in one plot, use the same folder as 
      --items /path/to/items_v3 \
      --frames-root /path/to/nav \
      --config configs/pilot/gpt-6.1-terra.yaml \
-     --item-ids configs/pilot/generated/selection.json \
+     --item-ids /path/to/lists/selection.json \
      --allow-paid-api
    ```
 
@@ -108,7 +110,7 @@ To compare paid models with local Qwen runs in one plot, use the same folder as 
        --items /path/to/items_v3 \
        --frames-root /path/to/nav \
        --config configs/pilot/$m.yaml \
-       --item-ids configs/pilot/generated/selection.json \
+       --item-ids /path/to/lists/selection.json \
        --allow-paid-api
    done
    ```
@@ -123,7 +125,7 @@ To compare paid models with local Qwen runs in one plot, use the same folder as 
 
 ## Cost
 
-`configs/pilot/cost_estimate.json` has the estimate per model for the 48-item pilot: about 1 USD with typical answers, up to about 16 USD if every answer used the full output limit. Prices in `configs/pilot/pricing.yaml` were checked on 2026-11-29; check them again before a large run.
+`configs/pilot/cost_estimate.json` has the estimate per model for 48 items (8 per construct): about 1 USD with typical answers, up to about 16 USD if every answer used the full output limit. Cost grows roughly in proportion to the number of items. Prices in `configs/pilot/pricing.yaml` were checked on 2026-11-29; check them again before a large run.
 
 ## If a run stops
 

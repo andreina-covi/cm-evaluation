@@ -55,8 +55,8 @@ Each model has its own settings file in `configs/pilot/`. The API key comes from
 ```bash
 export OPENAI_API_KEY=...          # or ANTHROPIC_API_KEY
 
-# 1. pick the pilot items from your items (writes configs/pilot/generated/)
-python -m cm_evaluation select-items --items /path/to/items
+# 1. pick 8 items per construct from your items (--per-construct N to change it)
+python -m cm_evaluation select-items --items /path/to/items --output /path/to/lists
 
 # 2. evaluate
 python -m cm_evaluation evaluate \
@@ -64,7 +64,7 @@ python -m cm_evaluation evaluate \
   --items /path/to/items \
   --frames-root /path/to/nav \
   --config configs/pilot/gpt-6.1-terra.yaml \
-  --item-ids configs/pilot/generated/selection.json \
+  --item-ids /path/to/lists/selection.json \
   --allow-paid-api
 ```
 

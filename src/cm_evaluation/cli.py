@@ -428,8 +428,11 @@ def _print_cell_selection(items: list[dict], *, pool: int, per_cell: int) -> Non
 def cmd_select_items(ns: argparse.Namespace) -> int:
     """Write selection.json and smoke_ids.json drawn from the items on this machine."""
     from cm_evaluation.items import item_n_frames, iter_items
-    from cm_evaluation.pilot import PILOT_SEED, select_pilot_items, selection_manifest
+    from cm_evaluation.pilot import PILOT_SEED, select_items, selection_manifest
 
+    if ns.per_construct < 1:
+        print("--per-construct must be >= 1.", file=sys.stderr)
+        return 2
     missing = [p for p in ns.items if not Path(p).exists()]
     if missing:
         print(f"No items at {missing[0]}.", file=sys.stderr)
@@ -441,14 +444,20 @@ def cmd_select_items(ns: argparse.Namespace) -> int:
     seed = PILOT_SEED if ns.seed is None else ns.seed
     shortfalls: list[str] = []
     try:
-        selected = select_pilot_items(items, seed=seed, strict=ns.strict, shortfalls=shortfalls)
+        selected = select_items(
+            items,
+            per_construct=ns.per_construct,
+            seed=seed,
+            strict=ns.strict,
+            shortfalls=shortfalls,
+        )
     except ValueError as exc:
         print(f"{exc} Drop --strict to take what is available.", file=sys.stderr)
         return 2
     if not selected:
-        print("No item matches the pilot quotas.", file=sys.stderr)
+        print("No multiple-choice item matches the selection rules.", file=sys.stderr)
         return 2
-    manifest = selection_manifest(selected, seed=seed)
+    manifest = selection_manifest(selected, seed=seed, per_construct=ns.per_construct)
     manifest["items"] = [str(p) for p in ns.items]
     out = Path(ns.output)
     out.mkdir(parents=True, exist_ok=True)
@@ -458,7 +467,12 @@ def cmd_select_items(ns: argparse.Namespace) -> int:
     smoke_path.write_text(json.dumps({"item_ids": manifest["smoke_item_ids"]}, indent=2) + "\n")
 
     by_id = {str(item.get("item_id")): item for item in selected}
-    print(f"read {len(items)} items, selected {len(selected)} (seed {seed})")
+    print(
+        f"read {len(items)} items, selected {len(selected)} "
+        f"({ns.per_construct} per construct, seed {seed})"
+    )
+    for construct, n in manifest["n_by_construct"].items():
+        print(f"  {construct}: {n}")
     for note in shortfalls:
         print(f"  short: {note}")
     print(f"{selection_path}")
@@ -592,7 +606,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_sel = sub.add_parser(
         "select-items",
-        help="Draw the pilot subset (selection.json) and smoke list (smoke_ids.json) from local items",
+        help="Pick N items per construct (selection.json) and 2 smoke items (smoke_ids.json)",
     )
     p_sel.add_argument(
         "--items",
@@ -605,17 +619,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_sel.add_argument(
         "--output",
         type=Path,
-        default=Path("configs/pilot/generated"),
-        help=(
-            "Folder for selection.json and smoke_ids.json "
-            "(default: configs/pilot/generated, ignored by git)."
-        ),
+        required=True,
+        help="Folder where selection.json and smoke_ids.json are written.",
+    )
+    p_sel.add_argument(
+        "--per-construct",
+        type=int,
+        default=8,
+        metavar="N",
+        help="Items per construct (default: 8, so 48 for the 6 constructs).",
     )
     p_sel.add_argument("--seed", type=int, default=None, help="Random seed (default: the pilot seed).")
     p_sel.add_argument(
         "--strict",
         action="store_true",
-        help="Fail if any construct has fewer items than its quota (default: take what exists).",
+        help="Fail if a construct has fewer than N items (default: take what exists).",
     )
     p_sel.set_defaults(func=cmd_select_items)
 

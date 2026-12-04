@@ -12,12 +12,12 @@ from cm_evaluation.items import item_n_frames
 
 PILOT_SEED = 20261129
 SHORT_FRAME_MAX = 8
+DEFAULT_PER_CONSTRUCT = 8
 
-# construct, question_style, single|seq, template_mode, diagnostic_subset, n
-# Multiple choice only. These quotas draw 50 items; PILOT_EXCLUDED_IDS then removes
-# two, leaving the 48 of the original pilot (24 concise, 24 verbose). Run
-# `select-items` to write the list for the items on a machine.
-# Shrinking the quotas instead would change the random draw.
+# construct, question_style, single|seq, template_mode, diagnostic_subset, weight
+# Multiple choice only. Within a construct, items are split over its rows in
+# proportion to these weights (the original pilot's quotas), so concise and
+# verbose stay balanced and each template keeps its share.
 # survey_based_route_planning has no letter items in the current split.
 PILOT_QUOTAS: tuple[tuple[Any, ...], ...] = (
     ("egocentric_encoding", "concise", "single", None, None, 2),
@@ -36,13 +36,6 @@ PILOT_QUOTAS: tuple[tuple[Any, ...], ...] = (
     ("spatial_working_memory", "verbose", "seq", "recall_count", None, 2),
     ("route_knowledge", "concise", "seq", "route_mc", None, 4),
     ("route_knowledge", "verbose", "seq", "route_mc", None, 4),
-)
-
-PILOT_EXCLUDED_IDS = frozenset(
-    {
-        "house_000011_egocentric_encoding_404_404_Fridge_2_0_concise",
-        "house_000005_egocentric_encoding_recall_relation_612_614_Fridge_2_0_verbose",
-    }
 )
 
 # Standard short-context prices, USD per 1M tokens. Official pages, 2026-11-29.
@@ -125,44 +118,73 @@ def _draw(pool: Sequence[dict[str, Any]], n: int, rng: random.Random) -> list[di
     return sorted(picked, key=lambda item: str(item.get("item_id")))
 
 
-def select_pilot_items(
+def split_quota(per_construct: int, weights: Sequence[int]) -> list[int]:
+    """Split ``per_construct`` over rows by weight (largest remainder, earlier rows first)."""
+    total = sum(weights)
+    exact = [per_construct * w / total for w in weights]
+    counts = [math.floor(x) for x in exact]
+    order = sorted(range(len(weights)), key=lambda i: (-(exact[i] - counts[i]), i))
+    for i in order[: per_construct - sum(counts)]:
+        counts[i] += 1
+    return counts
+
+
+def select_items(
     items: Sequence[dict[str, Any]],
     *,
+    per_construct: int = DEFAULT_PER_CONSTRUCT,
     seed: int = PILOT_SEED,
     quotas: Sequence[tuple[Any, ...]] = PILOT_QUOTAS,
-    strict: bool = True,
+    strict: bool = False,
     shortfalls: Optional[list[str]] = None,
 ) -> list[dict[str, Any]]:
-    """Draw the pilot subset. Same seed and item ids always return the same items.
+    """Draw ``per_construct`` items for each construct. Same inputs, same items.
 
-    With ``strict=False`` a quota with too few items takes all it has, and a
-    note is appended to ``shortfalls`` instead of raising.
+    A row with too few items passes the rest to the other rows of its construct.
+    If the construct as a whole is short, ``strict`` raises; otherwise it takes
+    what exists and appends a note to ``shortfalls``.
     """
+    if per_construct < 1:
+        raise ValueError("per_construct must be >= 1.")
     ok = [item for item in items if item.get("status") == "ok"]
     groups: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
     for item in ok:
         groups.setdefault(_quota_key(item), []).append(item)
+
+    by_construct: dict[str, list[tuple[Any, ...]]] = {}
+    for row in quotas:
+        by_construct.setdefault(row[0], []).append(row)
+
     rng = random.Random(seed)
     selected: list[dict[str, Any]] = []
-    for quota in quotas:
-        *key, n = quota
-        pool = groups.get(tuple(key), [])
-        if len(pool) < int(n):
+    for construct, rows in by_construct.items():
+        pools = [groups.get(tuple(row[:-1]), []) for row in rows]
+        counts = split_quota(per_construct, [row[-1] for row in rows])
+        counts = [min(c, len(pool)) for c, pool in zip(counts, pools)]
+        missing = per_construct - sum(counts)
+        for i, pool in enumerate(pools):
+            if missing <= 0:
+                break
+            extra = min(missing, len(pool) - counts[i])
+            counts[i] += extra
+            missing -= extra
+        if missing > 0:
+            found = sum(counts)
             if strict:
-                raise ValueError(f"Quota {key} needs {n}, found {len(pool)}.")
+                raise ValueError(f"{construct} needs {per_construct} items, found {found}.")
             if shortfalls is not None:
-                shortfalls.append(f"{' / '.join(str(k) for k in key if k)}: wanted {n}, found {len(pool)}")
-            n = len(pool)
-        if int(n) == 0:
-            continue
-        selected.extend(_draw(pool, int(n), rng))
-    return [item for item in selected if item.get("item_id") not in PILOT_EXCLUDED_IDS]
+                shortfalls.append(f"{construct}: wanted {per_construct}, found {found}")
+        for pool, n in zip(pools, counts):
+            if n:
+                selected.extend(_draw(pool, n, rng))
+    return selected
 
 
 def selection_manifest(
     items: Sequence[dict[str, Any]],
     *,
     seed: int = PILOT_SEED,
+    per_construct: int = DEFAULT_PER_CONSTRUCT,
 ) -> dict[str, Any]:
     ids = [str(item.get("item_id")) for item in items]
     single = [item for item in items if item_n_frames(item) == 1]
@@ -173,25 +195,19 @@ def selection_manifest(
         smoke.append(str(single[0]["item_id"]))
     if longest is not None:
         smoke.append(str(longest["item_id"]))
+    counts: dict[str, int] = {}
+    for item in items:
+        name = str(item.get("construct"))
+        counts[name] = counts.get(name, 0) + 1
     return {
         "seed": seed,
+        "per_construct": per_construct,
         "n": len(items),
+        "n_by_construct": counts,
         "item_ids": ids,
         "smoke_item_ids": smoke,
         "include_class4": False,
         "frame_selection": "all",
-        "excluded_item_ids": sorted(PILOT_EXCLUDED_IDS),
-        "quotas": [
-            {
-                "construct": row[0],
-                "question_style": row[1],
-                "input": row[2],
-                "template_mode": row[3],
-                "diagnostic_subset": row[4],
-                "n": row[5],
-            }
-            for row in PILOT_QUOTAS
-        ],
     }
 
 
