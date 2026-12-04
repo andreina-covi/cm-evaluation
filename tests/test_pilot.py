@@ -114,9 +114,8 @@ def test_item_id_list_formats(tmp_path) -> None:
 
 def test_committed_pilot_files_agree() -> None:
     folder = REPO_ROOT / "configs" / "pilot"
-    selected = load_item_id_list(folder / "selection.json")
-    assert len(selected) == sum(row[-1] for row in PILOT_QUOTAS) - len(PILOT_EXCLUDED_IDS)
-    assert not set(selected) & PILOT_EXCLUDED_IDS
+    n_items = json.loads((folder / "cost_estimate.json").read_text())["subset"]["n_items"]
+    assert n_items == sum(row[-1] for row in PILOT_QUOTAS) - len(PILOT_EXCLUDED_IDS)
     prices = yaml.safe_load((folder / "pricing.yaml").read_text())["models"]
     assert {
         model: {"input": row["input_usd_per_mtok"], "output": row["output_usd_per_mtok"]}
@@ -131,7 +130,7 @@ def test_committed_pilot_files_agree() -> None:
             n_images=0,
             image_tokens_each=0,
             text_tokens=row["input_tokens"],
-            output_tokens=len(selected) * cfg.max_new_tokens_mcq,
+            output_tokens=n_items * cfg.max_new_tokens_mcq,
             model_id=model,
         )
         assert cost["total_usd"] == pytest.approx(row["total_usd_at_cap"], abs=0.011)
@@ -162,3 +161,13 @@ def test_select_items_cli_writes_both_files(tmp_path) -> None:
     again = tmp_path / "again"
     assert main(["select-items", "--items", str(items_path), "--output", str(again)]) == 0
     assert load_item_id_list(again / "selection.json") == selection
+
+
+def test_example_id_list_selects_items_in_order(tiny_items_json) -> None:
+    from cm_evaluation.items import iter_items
+
+    ids = load_item_id_list(REPO_ROOT / "tests" / "fixtures" / "item_ids_example.json")
+    picked = take_item_ids(list(iter_items(tiny_items_json)), ids)
+    assert [item["item_id"] for item in picked] == ["tiny-swm-001", "tiny-ego-001"]
+    with pytest.raises(ValueError, match="not in the filtered items"):
+        take_item_ids(picked, ["absent"])

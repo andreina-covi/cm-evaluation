@@ -15,7 +15,8 @@ SHORT_FRAME_MAX = 8
 
 # construct, question_style, single|seq, template_mode, diagnostic_subset, n
 # Multiple choice only. These quotas draw 50 items; PILOT_EXCLUDED_IDS then removes
-# two, leaving the 48 in configs/pilot/selection.json (24 concise, 24 verbose).
+# two, leaving the 48 of the original pilot (24 concise, 24 verbose). Run
+# `select-items` to write the list for the items on a machine.
 # Shrinking the quotas instead would change the random draw.
 # survey_based_route_planning has no letter items in the current split.
 PILOT_QUOTAS: tuple[tuple[Any, ...], ...] = (

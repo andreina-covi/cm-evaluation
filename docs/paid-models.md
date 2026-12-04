@@ -58,7 +58,7 @@ This writes two files in `configs/pilot/generated/` (ignored by git), using the 
 
 The same items always give the same lists. If some construct has fewer items than needed, it takes what exists and prints a `short:` line; add `--strict` to stop instead. Use `--output FOLDER` to write them somewhere else.
 
-`configs/pilot/selection.json` is the record of the original 48-item pilot (items from `Round2/val/step6/items_v3`). It is kept because the cost estimate is based on it.
+The cost estimate in `configs/pilot/cost_estimate.json` was computed for the original 48-item pilot (items from `Round2/val/step6/items_v3`).
 
 ## Where results go
 
