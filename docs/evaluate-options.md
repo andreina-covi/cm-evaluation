@@ -9,7 +9,7 @@ These options work the same for local and paid models.
 | `--items PATH` | cm-benchmark items: a JSON file, a scene folder, or a folder of scenes. |
 | `--frames-root PATH` | Folder with the episode images. |
 | `--data-root PATH` | Local models: where weights and results are stored. Required for local models. |
-| `--results-root PATH` | Where runs are written. Enough on its own for paid models. Default: `<data-root>/results`. |
+| `--results-root PATH` | Where runs are written. Enough on its own for paid models. Default: `<data-root>/results` (the `results` folder inside `--data-root`). |
 | `--config PATH` | Model settings file. Default: `configs/eval.yaml` (local Qwen). |
 
 ## Choosing items

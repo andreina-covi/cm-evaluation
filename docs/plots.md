@@ -2,16 +2,18 @@
 
 ```bash
 python -m cm_evaluation visualize \
-  --results /path/to/results \
-  --output /path/to/figures
+  --results "$RESULTS" \
+  --output "$FIGURES"
 ```
 
-`--results` can be one run folder, a folder with many runs, or several folders, for example local and paid results:
+`$RESULTS` is the folder your runs were written to, and `$FIGURES` any folder for the plots.
+
+`--results` can be one run folder, a folder with many runs, or several folders. For example, local runs in `$DATA/results` and paid runs in `$RESULTS`:
 
 ```bash
 python -m cm_evaluation visualize \
-  --results /path/to/eval-data/results /path/to/api-results \
-  --output /path/to/figures
+  --results "$DATA/results" "$RESULTS" \
+  --output "$FIGURES"
 ```
 
 ## Comparing models
