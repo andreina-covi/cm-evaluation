@@ -10,7 +10,7 @@ providers:
   local:
     backend: qwen3_vl
     model_id: Qwen/Qwen3-VL-8B-Instruct
-    dtype: auto
+    dtype: float16
     device_map: auto
     attn_implementation: null
     do_sample: false
