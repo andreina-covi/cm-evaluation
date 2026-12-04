@@ -1,3 +1,4 @@
+# Python
 .venv/
 venv/
 __pycache__/
@@ -9,10 +10,31 @@ build/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+htmlcov/
 .ipynb_checkpoints/
 
+# Secrets
 .env
-.env.local
+.env.*
+!.env.example
+
+# Editor / AI assistant config (local only)
+.cursor/
+.claude/
+CLAUDE.local.md
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Run outputs and logs
+results/
+outputs/
+logs/
+*.log
+slurm-*.out
+nohup.out
 
 # Never keep model weights or episode frames in git
 data/*
