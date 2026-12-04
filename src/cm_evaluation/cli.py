@@ -605,8 +605,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_sel.add_argument(
         "--output",
         type=Path,
-        required=True,
-        help="Folder for selection.json and smoke_ids.json.",
+        default=Path("configs/pilot/generated"),
+        help=(
+            "Folder for selection.json and smoke_ids.json "
+            "(default: configs/pilot/generated, ignored by git)."
+        ),
     )
     p_sel.add_argument("--seed", type=int, default=None, help="Random seed (default: the pilot seed).")
     p_sel.add_argument(

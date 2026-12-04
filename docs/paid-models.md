@@ -45,23 +45,20 @@ Each model has a settings file in `configs/pilot/`. You choose the model with `-
 
 ## Choosing the items
 
-- `configs/pilot/smoke_ids.json`: 2 items, for a quick test.
-- `configs/pilot/selection.json`: the 48-item pilot (8 per construct).
-
-These lists use item ids from `Round2/val/step6/items_v3`. If your items were generated elsewhere (for example on a server), create new lists from those items:
+Item ids depend on the items each machine has, so create the lists from your own items first:
 
 ```bash
-python -m cm_evaluation select-items \
-  --items /path/to/items_v3 \
-  --output configs/pilot/server
+python -m cm_evaluation select-items --items /path/to/items_v3
 ```
 
-This writes `configs/pilot/server/selection.json` and `configs/pilot/server/smoke_ids.json`, using the same rules and seed as the original pilot:
+This writes two files in `configs/pilot/generated/` (ignored by git), using the same rules and seed as the original pilot:
 
 - `selection.json`: 8 items per construct (10 for egocentric encoding, so 50 in total), half concise and half verbose, mixing short and long frame sequences. The original pilot has 48 because two items were removed by hand.
 - `smoke_ids.json`: 2 items from that selection: one with a single frame and the one with the most frames.
 
-The same items always give the same lists. If some construct has fewer items than needed, it takes what exists and prints a `short:` line; add `--strict` to stop instead. Then use `--item-ids configs/pilot/server/smoke_ids.json` (or `selection.json`) in the steps below.
+The same items always give the same lists. If some construct has fewer items than needed, it takes what exists and prints a `short:` line; add `--strict` to stop instead. Use `--output FOLDER` to write them somewhere else.
+
+`configs/pilot/selection.json` is the record of the original 48-item pilot (items from `Round2/val/step6/items_v3`). It is kept because the cost estimate is based on it.
 
 ## Where results go
 
@@ -83,14 +80,14 @@ To compare paid models with local Qwen runs in one plot, use the same folder as 
      --items /path/to/items_v3 \
      --frames-root /path/to/nav \
      --config configs/pilot/gpt-6.1-terra.yaml \
-     --item-ids configs/pilot/smoke_ids.json
+     --item-ids configs/pilot/generated/smoke_ids.json
    ```
 
    It prints the number of items and images it would send.
 
 2. Smoke test with 2 items (a few cents): add `--allow-paid-api` to the same command.
 
-3. Full pilot with 48 items. Use `selection.json` and `--allow-paid-api`:
+3. Full pilot. Use `selection.json` and `--allow-paid-api`:
 
    ```bash
    python -m cm_evaluation evaluate \
@@ -98,7 +95,7 @@ To compare paid models with local Qwen runs in one plot, use the same folder as 
      --items /path/to/items_v3 \
      --frames-root /path/to/nav \
      --config configs/pilot/gpt-6.1-terra.yaml \
-     --item-ids configs/pilot/selection.json \
+     --item-ids configs/pilot/generated/selection.json \
      --allow-paid-api
    ```
 
@@ -111,7 +108,7 @@ To compare paid models with local Qwen runs in one plot, use the same folder as 
        --items /path/to/items_v3 \
        --frames-root /path/to/nav \
        --config configs/pilot/$m.yaml \
-       --item-ids configs/pilot/selection.json \
+       --item-ids configs/pilot/generated/selection.json \
        --allow-paid-api
    done
    ```

@@ -117,7 +117,6 @@ def test_committed_pilot_files_agree() -> None:
     selected = load_item_id_list(folder / "selection.json")
     assert len(selected) == sum(row[-1] for row in PILOT_QUOTAS) - len(PILOT_EXCLUDED_IDS)
     assert not set(selected) & PILOT_EXCLUDED_IDS
-    assert set(load_item_id_list(folder / "smoke_ids.json")) <= set(selected)
     prices = yaml.safe_load((folder / "pricing.yaml").read_text())["models"]
     assert {
         model: {"input": row["input_usd_per_mtok"], "output": row["output_usd_per_mtok"]}

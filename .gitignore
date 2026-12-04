@@ -28,6 +28,9 @@ CLAUDE.local.md
 *.swp
 .DS_Store
 
+# Item lists drawn from the items on each machine (select-items)
+configs/pilot/generated/
+
 # Run outputs and logs
 results/
 outputs/
