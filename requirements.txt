@@ -1,18 +1,16 @@
-# Python 3.12+. For local Qwen, install torch *first* for the server CUDA, then:
-#   pip install -e ".[local]"
-# Example CUDA 12.4:
-#   pip install torch --index-url https://download.pytorch.org/whl/cu124
-# API-only:
-#   pip install -e ".[openai]"   or   pip install -e ".[anthropic]"
+# Python 3.12+.
+#
+# Server with GPU (local Qwen3-VL):
+#   1. Check the driver's CUDA version with `nvidia-smi` and pick the matching
+#      PyTorch index (cu118, cu121, cu124, ...). Older GPUs (e.g. V100, T4,
+#      P100) need an older CUDA build; see https://pytorch.org/get-started/previous-versions/
+#   2. Install torch AND torchvision together from that index
+#      (Qwen3-VL's processor will not load without torchvision):
+#        pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+#   3. Install this package with the local extras:
+#        pip install -r requirements.txt
+#
+# API-only (no GPU):
+#   pip install -e ".[api]"
 
-PyYAML>=6.0
-Pillow>=10.0
-matplotlib>=3.7
-cm-benchmark @ git+https://github.com/andreina-covi/cm-benchmark.git
-
-# Local extras (also installed by pip install -e ".[local]")
-transformers>=4.57.0
-accelerate>=0.34
-huggingface_hub>=0.24
-
-pytest>=7.0
+-e .[local,dev]

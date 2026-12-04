@@ -22,10 +22,10 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-Local Qwen (install a CUDA-matched `torch` first):
+Local Qwen (install CUDA-matched `torch` and `torchvision` first; Qwen3-VL's processor needs torchvision):
 
 ```bash
-pip install torch --index-url https://download.pytorch.org/whl/cu124
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
 pip install -e ".[local]"
 ```
 

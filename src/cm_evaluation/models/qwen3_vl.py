@@ -10,7 +10,7 @@ from cm_evaluation.frames import labeled_frames, resolve_existing_images
 from cm_evaluation.models.base import GenerationResult
 
 _ML_IMPORT_ERROR = (
-    "Qwen3-VL needs torch and transformers. Install torch for this machine "
+    "Qwen3-VL needs torch, torchvision and transformers. Install torch and torchvision for this machine "
     '(CUDA wheel if you have a GPU), then: pip install -e ".[local]"'
 )
 
