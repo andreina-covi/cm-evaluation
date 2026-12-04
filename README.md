@@ -4,7 +4,7 @@ Evaluate [cm-benchmark](https://github.com/andreina-covi/cm-benchmark) spatial-c
 
 Items are sequential first-person frames plus a question. Supported backends: **Qwen3-VL** (local), **OpenAI** (Responses API), and **Anthropic** (Messages API). Classes 1–3 and class-4 route/survey multiple-choice items are letter-matched. Class-4 free-action diagnostics (`diagnostic_subset: free_action`) are replayed on the nav graph (success / SPL / nDTW / SDTW) and reported separately. Each run writes predictions JSONL and accuracy per construct.
 
-Qwen3-VL-8B-Instruct needs about 18 GB of disk and 20 GB of VRAM (BF16). API providers need the matching extra and an environment key (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). Do not put keys in YAML, logs, or prediction files.
+Qwen3-VL-8B-Instruct needs about 18 GB of disk and 20 GB of VRAM in 16-bit precision. `configs/eval.yaml` loads it as `dtype: float16`, which works on older GPUs without bfloat16 support (V100, T4); on Ampere or newer GPUs `dtype: auto` uses the checkpoint's bfloat16, which is less prone to overflow. Both take the same memory. API providers need the matching extra and an environment key (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). Do not put keys in YAML, logs, or prediction files.
 
 Paid requests are opt-in. With an `openai` or `anthropic` provider, `smoke` and `evaluate` stop before creating a client and print what they would send, unless you pass `--allow-paid-api`. An exported key alone never starts a run. The program does not read `.env.local`; load it yourself when you want to use it:
 
@@ -22,12 +22,15 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-Local Qwen (install CUDA-matched `torch` and `torchvision` first; Qwen3-VL's processor needs torchvision):
+Local Qwen on a GPU server. Install `torch` and `torchvision` together from the PyTorch index that matches the driver's CUDA version (shown by `nvidia-smi`; older GPUs may need an older CUDA build). Qwen3-VL's processor does not load without `torchvision`. Then `requirements.txt` installs this package with the `local` and `dev` extras:
 
 ```bash
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
-pip install -e ".[local]"
+nvidia-smi
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124   # use the matching cuXXX
+pip install -r requirements.txt
 ```
+
+`torch` and `torchvision` are not listed as dependencies on purpose, so pip never replaces the CUDA build with a mismatched one. The server also needs access to GitHub, because `cm-benchmark` installs from its git repository.
 
 Commercial APIs:
 
@@ -88,6 +91,11 @@ python -m cm_evaluation evaluate \
 python -m cm_evaluation visualize \
   --results /path/to/results \
   --output /path/to/figures
+
+# compare local Qwen runs with the API pilot
+python -m cm_evaluation visualize \
+  --results /path/to/eval-data/results /path/to/pilot/results \
+  --output /path/to/figures/comparison
 ```
 
 `visualize` takes one run folder or a parent of several (for example `<data-root>/results`, or the local and API results folders together). With one run it writes that run's figures. With several models it writes the comparison at the top of `--output` and each model's own figures under `per_model/<model>/`:
