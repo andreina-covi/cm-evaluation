@@ -446,7 +446,7 @@ def cmd_select_items(ns: argparse.Namespace) -> int:
     if missing:
         print(f"No items at {missing[0]}.", file=sys.stderr)
         return 2
-    items = list(iter_items(list(ns.items)))
+    items = list(iter_items(list(ns.items), frame_budget=ns.frame_budget))
     if not items:
         print(f"No ok items under {ns.items}", file=sys.stderr)
         return 2
@@ -480,6 +480,7 @@ def cmd_select_items(ns: argparse.Namespace) -> int:
         manifest["question_style"] = "concise"
         manifest["n_by_cell"] = n_by_cell(selected)
         manifest["n_images"] = sum(item_n_frames(item) for item in selected)
+        manifest["frame_budget"] = ns.frame_budget
     out = Path(ns.output)
     out.mkdir(parents=True, exist_ok=True)
     selection_path = out / "selection.json"
@@ -660,6 +661,17 @@ def build_parser() -> argparse.ArgumentParser:
             "Instead of --per-construct: N concise items per (construct, difficulty tier), "
             "one frame variant per question, SWM count left out. Cells with fewer items are "
             "reported as short."
+        ),
+    )
+    p_sel.add_argument(
+        "--frame-budget",
+        type=int,
+        default=None,
+        metavar="N",
+        help=(
+            "Only items generated for this image budget (item.frame_budgets), e.g. 32 for a "
+            "cheap split or 128 for long spans. Omit to allow every variant (the one with "
+            "the most frames is kept per question)."
         ),
     )
     p_sel.add_argument("--seed", type=int, default=None, help="Random seed (default: the pilot seed).")
