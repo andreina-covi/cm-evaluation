@@ -428,10 +428,19 @@ def _print_cell_selection(items: list[dict], *, pool: int, per_cell: int) -> Non
 def cmd_select_items(ns: argparse.Namespace) -> int:
     """Write selection.json and smoke_ids.json drawn from the items on this machine."""
     from cm_evaluation.items import item_n_frames, iter_items
-    from cm_evaluation.pilot import PILOT_SEED, select_items, selection_manifest
+    from cm_evaluation.pilot import (
+        PILOT_SEED,
+        n_by_cell,
+        select_by_tier,
+        select_items,
+        selection_manifest,
+    )
 
     if ns.per_construct < 1:
         print("--per-construct must be >= 1.", file=sys.stderr)
+        return 2
+    if ns.per_tier is not None and ns.per_tier < 1:
+        print("--per-tier must be >= 1.", file=sys.stderr)
         return 2
     missing = [p for p in ns.items if not Path(p).exists()]
     if missing:
@@ -443,22 +452,34 @@ def cmd_select_items(ns: argparse.Namespace) -> int:
         return 2
     seed = PILOT_SEED if ns.seed is None else ns.seed
     shortfalls: list[str] = []
-    try:
-        selected = select_items(
-            items,
-            per_construct=ns.per_construct,
-            seed=seed,
-            strict=ns.strict,
-            shortfalls=shortfalls,
-        )
-    except ValueError as exc:
-        print(f"{exc} Drop --strict to take what is available.", file=sys.stderr)
-        return 2
+    if ns.per_tier is not None:
+        selected = select_by_tier(items, per_tier=ns.per_tier, seed=seed, shortfalls=shortfalls)
+        if ns.strict and shortfalls:
+            print(f"{shortfalls[0]}. Drop --strict to take what is available.", file=sys.stderr)
+            return 2
+    else:
+        try:
+            selected = select_items(
+                items,
+                per_construct=ns.per_construct,
+                seed=seed,
+                strict=ns.strict,
+                shortfalls=shortfalls,
+            )
+        except ValueError as exc:
+            print(f"{exc} Drop --strict to take what is available.", file=sys.stderr)
+            return 2
     if not selected:
         print("No multiple-choice item matches the selection rules.", file=sys.stderr)
         return 2
     manifest = selection_manifest(selected, seed=seed, per_construct=ns.per_construct)
     manifest["items"] = [str(p) for p in ns.items]
+    if ns.per_tier is not None:
+        manifest["per_construct"] = None
+        manifest["per_tier"] = ns.per_tier
+        manifest["question_style"] = "concise"
+        manifest["n_by_cell"] = n_by_cell(selected)
+        manifest["n_images"] = sum(item_n_frames(item) for item in selected)
     out = Path(ns.output)
     out.mkdir(parents=True, exist_ok=True)
     selection_path = out / "selection.json"
@@ -467,12 +488,13 @@ def cmd_select_items(ns: argparse.Namespace) -> int:
     smoke_path.write_text(json.dumps({"item_ids": manifest["smoke_item_ids"]}, indent=2) + "\n")
 
     by_id = {str(item.get("item_id")): item for item in selected}
-    print(
-        f"read {len(items)} items, selected {len(selected)} "
-        f"({ns.per_construct} per construct, seed {seed})"
-    )
-    for construct, n in manifest["n_by_construct"].items():
-        print(f"  {construct}: {n}")
+    per = f"{ns.per_tier} per construct and tier" if ns.per_tier else f"{ns.per_construct} per construct"
+    print(f"read {len(items)} items, selected {len(selected)} ({per}, seed {seed})")
+    counts = manifest.get("n_by_cell") or manifest["n_by_construct"]
+    for cell, n in counts.items():
+        print(f"  {cell}: {n}")
+    if ns.per_tier is not None:
+        print(f"  images: {manifest['n_images']}")
     for note in shortfalls:
         print(f"  short: {note}")
     print(f"{selection_path}")
@@ -628,6 +650,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=8,
         metavar="N",
         help="Items per construct (default: 8, so 48 for the 6 constructs).",
+    )
+    p_sel.add_argument(
+        "--per-tier",
+        type=int,
+        default=None,
+        metavar="N",
+        help=(
+            "Instead of --per-construct: N concise items per (construct, difficulty tier), "
+            "one frame variant per question, SWM count left out. Cells with fewer items are "
+            "reported as short."
+        ),
     )
     p_sel.add_argument("--seed", type=int, default=None, help="Random seed (default: the pilot seed).")
     p_sel.add_argument(

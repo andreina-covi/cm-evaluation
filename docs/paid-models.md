@@ -68,6 +68,7 @@ python -m cm_evaluation select-items \
 This writes two files in `$LISTS`:
 
 - `selection.json`: 8 items per construct by default (48 for the 6 constructs). Change it with `--per-construct N`, for example `--per-construct 20` for 120 items.
+- `--per-tier N` replaces `--per-construct`: N concise items for each (construct, difficulty tier), tiers `easy` / `medium` / `hard` from the item's `difficulty_tier` (cm-benchmark `configs/generation.yaml`, `difficulty`). Frame variants of one question count once (the one with the most frames is kept), SWM count items are left out, and cells with fewer than N items are printed as `short`. `selection.json` then adds `per_tier`, `n_by_cell` and `n_images`; the run's `summary.json` reports accuracy per construct and tier under `difficulty`.
 - `smoke_ids.json`: 2 items from that selection, for a quick test: one with a single frame and the one with the most frames.
 
 Within each construct the items are split evenly between concise and verbose questions, keep each question type's share, and mix short and long frame sequences. The same items and the same N always give the same lists; `--seed` changes the draw.

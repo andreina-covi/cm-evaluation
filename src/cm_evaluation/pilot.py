@@ -180,6 +180,89 @@ def select_items(
     return selected
 
 
+TIERS = ("easy", "medium", "hard")
+# Left out of tiered splits: SWM count answers are almost all "2" (E1: 23 of 24),
+# so an always-"2" reply beats every model and the template measures nothing.
+TIER_EXCLUDED_TEMPLATES = ("recall_count",)
+
+
+def item_tier(item: dict[str, Any]) -> Optional[str]:
+    """Stored ``difficulty_tier``, else the tier cm-benchmark computes from the context.
+
+    Computing needs a cm-benchmark with ``generation.difficulty`` and its
+    ``configs/generation.yaml``; without them an item lacking the field has no tier.
+    """
+    if "difficulty_tier" in item:
+        return item.get("difficulty_tier")
+    try:
+        from cm_benchmark.generation.difficulty import item_difficulty_tier
+
+        return item_difficulty_tier(item)
+    except (ImportError, OSError, KeyError):
+        return None
+
+
+def select_by_tier(
+    items: Sequence[dict[str, Any]],
+    *,
+    per_tier: int,
+    seed: int = PILOT_SEED,
+    question_style: Optional[str] = "concise",
+    exclude_templates: Sequence[str] = TIER_EXCLUDED_TEMPLATES,
+    shortfalls: Optional[list[str]] = None,
+) -> list[dict[str, Any]]:
+    """Draw ``per_tier`` items for each (construct, difficulty tier). Same inputs, same items.
+
+    Only ok items of ``question_style`` (None = any) with a tier are drawn. Frame
+    variants of one question (same ``frame_group_id``) count once: the variant
+    with the most frames is kept, so a split never pays twice for a question.
+    A cell with fewer items gives what it has and appends a note to ``shortfalls``.
+    """
+    if per_tier < 1:
+        raise ValueError("per_tier must be >= 1.")
+    excluded = set(exclude_templates)
+    best: dict[str, dict[str, Any]] = {}
+    for item in items:
+        context = item.get("context") if isinstance(item.get("context"), dict) else {}
+        if item.get("status") != "ok" or context.get("template_mode") in excluded:
+            continue
+        if context.get("diagnostic_subset"):
+            continue
+        if question_style is not None and item.get("question_style") != question_style:
+            continue
+        key = str(item.get("frame_group_id") or item.get("item_id"))
+        kept = best.get(key)
+        if kept is None or (item_n_frames(item), str(item.get("item_id"))) > (
+            item_n_frames(kept),
+            str(kept.get("item_id")),
+        ):
+            best[key] = item
+    cells: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for item in best.values():
+        tier = item_tier(item)
+        if tier in TIERS:
+            cells.setdefault((str(item.get("construct")), tier), []).append(item)
+    rng = random.Random(seed)
+    selected: list[dict[str, Any]] = []
+    for construct in sorted({c for c, _ in cells}):
+        for tier in TIERS:
+            pool = sorted(cells.get((construct, tier), []), key=lambda it: str(it.get("item_id")))
+            n = min(per_tier, len(pool))
+            if n < per_tier and shortfalls is not None:
+                shortfalls.append(f"{construct} / {tier}: wanted {per_tier}, found {len(pool)}")
+            selected.extend(sorted(rng.sample(pool, n), key=lambda it: str(it.get("item_id"))))
+    return selected
+
+
+def n_by_cell(items: Sequence[dict[str, Any]]) -> dict[str, int]:
+    """``"construct / tier"`` -> number of items."""
+    counts: dict[str, int] = {}
+    for item in items:
+        key = f"{item.get('construct')} / {item_tier(item)}"
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
 def selection_manifest(
     items: Sequence[dict[str, Any]],
     *,

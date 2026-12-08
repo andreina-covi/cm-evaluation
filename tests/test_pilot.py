@@ -204,3 +204,63 @@ def test_example_id_list_selects_items_in_order(tiny_items_json) -> None:
     assert [item["item_id"] for item in picked] == ["tiny-swm-001", "tiny-ego-001"]
     with pytest.raises(ValueError, match="not in the filtered items"):
         take_item_ids(picked, ["absent"])
+
+
+def _tier_pool() -> list[dict]:
+    items = []
+    for construct in ("spatial_updating", "route_knowledge"):
+        for tier, n in (("easy", 6), ("medium", 4), ("hard", 1)):
+            for index in range(n):
+                for style in ("concise", "verbose"):
+                    items.append(
+                        {
+                            "item_id": f"{construct}-{tier}-{index}-{style}",
+                            "status": "ok",
+                            "construct": construct,
+                            "question_style": style,
+                            "difficulty_tier": tier,
+                            "image_paths": ["f.png"] * 8,
+                            "context": {},
+                        }
+                    )
+    return items
+
+
+def test_select_by_tier_draws_per_cell_and_reports_short_cells() -> None:
+    from cm_evaluation.pilot import n_by_cell, select_by_tier
+
+    shortfalls: list[str] = []
+    picked = select_by_tier(_tier_pool(), per_tier=3, shortfalls=shortfalls)
+    assert n_by_cell(picked) == {
+        "route_knowledge / easy": 3,
+        "route_knowledge / medium": 3,
+        "route_knowledge / hard": 1,
+        "spatial_updating / easy": 3,
+        "spatial_updating / medium": 3,
+        "spatial_updating / hard": 1,
+    }
+    assert {item["question_style"] for item in picked} == {"concise"}
+    assert shortfalls == [
+        "route_knowledge / hard: wanted 3, found 1",
+        "spatial_updating / hard: wanted 3, found 1",
+    ]
+    again = select_by_tier(_tier_pool(), per_tier=3)
+    assert [i["item_id"] for i in again] == [i["item_id"] for i in picked]
+
+
+def test_select_by_tier_skips_count_untiered_and_duplicate_frame_variants() -> None:
+    from cm_evaluation.pilot import select_by_tier
+
+    base = {"status": "ok", "construct": "spatial_working_memory", "question_style": "concise"}
+    items = [
+        {**base, "item_id": "h_f16", "frame_group_id": "h", "difficulty_tier": "hard",
+         "image_paths": ["f"] * 16, "context": {"template_mode": "heading_change"}},
+        {**base, "item_id": "h_f32", "frame_group_id": "h", "difficulty_tier": "hard",
+         "image_paths": ["f"] * 32, "context": {"template_mode": "heading_change"}},
+        {**base, "item_id": "count", "difficulty_tier": "easy",
+         "image_paths": ["f"] * 8, "context": {"template_mode": "recall_count"}},
+        {**base, "item_id": "none", "difficulty_tier": None,
+         "image_paths": ["f"] * 8, "context": {"template_mode": "heading_change"}},
+    ]
+    picked = select_by_tier(items, per_tier=5)
+    assert [item["item_id"] for item in picked] == ["h_f32"]

@@ -98,6 +98,10 @@ def _benchmark_breakdowns(records: list[dict[str, Any]]) -> dict[str, Any]:
         )
     except ImportError:
         return {}
+    try:
+        from cm_benchmark.evaluation.score import tier_metrics
+    except ImportError:
+        tier_metrics = None
     items, choices, replay = _choices_and_replay(records)
     extra: dict[str, Any] = {}
     if items and choices:
@@ -105,6 +109,11 @@ def _benchmark_breakdowns(records: list[dict[str, Any]]) -> dict[str, Any]:
         extra["route_mc"] = route_mc_metrics(items, choices)
         extra["rotation"] = rotation_metrics(items, choices)
         extra["swm"] = swm_metrics(items, choices)
+        if tier_metrics is not None:
+            try:
+                extra["difficulty"] = tier_metrics(items, choices)
+            except (OSError, KeyError):
+                pass  # old items and no generation.yaml on this machine: no tiers
     if items and replay:
         extra["free_action"] = free_action_descriptives(items, replay)
     return extra
