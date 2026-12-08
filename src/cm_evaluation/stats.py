@@ -120,7 +120,15 @@ def _benchmark_breakdowns(records: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
-    """``records`` are prediction dicts with item metadata + a ``score`` block."""
+    """``records`` are prediction dicts with item metadata + a ``score`` block.
+
+    In a circular run, the ordinary tables use rotation 0 only (each item once)
+    and ``circular`` adds the every-rotation accuracy.
+    """
+    from cm_evaluation.circular import circular_metrics, is_rotated_copy
+
+    all_records = records
+    records = [r for r in records if not is_rotated_copy(r)]
     mcq = [r for r in records if (r.get("score") or {}).get("kind") == "mcq"]
     nav = [r for r in records if (r.get("score") or {}).get("kind") == "nav_sequence"]
     errors = [
@@ -165,4 +173,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "free_action": _free_action_descriptives(nav),
     }
     summary.update(_benchmark_breakdowns(records))
+    circular = circular_metrics(all_records)
+    if circular:
+        summary["circular"] = circular
     return summary

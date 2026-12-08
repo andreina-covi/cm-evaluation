@@ -201,6 +201,9 @@ def evaluate_items(
             "model_id": experiment.get("model_id") or getattr(runner, "model_id", None),
             "frame_selection": frame_selection,
         }
+        if item.get("circular_of") is not None:
+            record["circular_of"] = item["circular_of"]
+            record["circular_shift"] = item.get("circular_shift", 0)
         try:
             requested = resolve_item_images(item, paths)
             images = select_frames(

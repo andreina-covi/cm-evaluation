@@ -365,6 +365,13 @@ def cmd_evaluate(ns: argparse.Namespace) -> int:
     if not items:
         print(f"No ok items under {item_sources}", file=sys.stderr)
         return 2
+    if ns.circular:
+        from cm_evaluation.circular import expand_circular
+
+        n_base = len(items)
+        items = list(expand_circular(items))
+        run_config["circular"] = True
+        print(f"circular: {n_base} items -> {len(items)} requests (every option rotation)")
     # Select first: nothing is written and no client exists until this passes.
     n_images = sum(item_n_frames(item) for item in items)
     if not _api_allowed(cfg, ns, f"{len(items)} items ({n_images} images)"):
@@ -583,6 +590,15 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     p_eval.add_argument("--limit", type=int, default=None)
+    p_eval.add_argument(
+        "--circular",
+        action="store_true",
+        help=(
+            "Ask each multiple-choice item once per rotation of its options (4x the calls "
+            "for 4 options); summary.json adds 'circular': correct only if right in every "
+            "rotation. Rotation 0 keeps the item id, so the ordinary tables are unchanged."
+        ),
+    )
     p_eval.add_argument(
         "--per-cell",
         type=int,

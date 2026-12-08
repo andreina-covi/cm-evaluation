@@ -69,6 +69,8 @@ This writes two files in `$LISTS`:
 
 - `selection.json`: 8 items per construct by default (48 for the 6 constructs). Change it with `--per-construct N`, for example `--per-construct 20` for 120 items.
 - `--per-tier N` replaces `--per-construct`: N concise items for each (construct, difficulty tier), tiers `easy` / `medium` / `hard` from the item's `difficulty_tier` (cm-benchmark `configs/generation.yaml`, `difficulty`). Frame variants of one question count once (the one with the most frames is kept), SWM count items are left out, and cells with fewer than N items are printed as `short`. `selection.json` then adds `per_tier`, `n_by_cell` and `n_images`; the run's `summary.json` reports accuracy per construct and tier under `difficulty`.
+- `--frame-budget N` (with `select-items`) keeps only items generated for that image budget, so a split can stay cheap (`32`) or include long spans (`128`). Hard tiers need long spans, so a small budget can leave hard cells short.
+- `evaluate --circular` asks each multiple-choice item once per rotation of its options (4 times the calls for 4 options). An item counts in `summary.json` → `circular` only if the model is right in every rotation (MMBench CircularEval), so guessing and letter preferences cannot pass. Rotation 0 keeps the item id, so the ordinary tables are unchanged, and a circular run resumes from an ordinary run's predictions.
 - `smoke_ids.json`: 2 items from that selection, for a quick test: one with a single frame and the one with the most frames.
 
 Within each construct the items are split evenly between concise and verbose questions, keep each question type's share, and mix short and long frame sequences. The same items and the same N always give the same lists; `--seed` changes the draw.
